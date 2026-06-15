@@ -1,0 +1,83 @@
+/* ============================================================================
+   THE LAB TERMINAL — v3 shell + motion  (phase 5)
+
+   Layout for the workspace-era shell (full-width header + scrolling workspace),
+   plus the elevated, "alive" feel: a faint ambient field, staggered tile
+   entrance, smoother focus. Strictly additive over the v2 stylesheet and the
+   existing monochrome identity — colour still means signal, motion is quiet and
+   purposeful, and everything collapses under prefers-reduced-motion.
+   ============================================================================ */
+
+/* ── app shell ──────────────────────────────────────────────────────────── */
+.app.v3-app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  position: relative;
+}
+
+/* faint ambient field behind everything (low opacity → never fights data) */
+.app.v3-app::before {
+  content: "";
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(46% 38% at 16% 4%, rgba(120,200,255,.06), transparent 70%),
+    radial-gradient(44% 40% at 88% 96%, rgba(70,220,150,.04), transparent 72%);
+  animation: v3-drift 30s ease-in-out infinite alternate;
+}
+@keyframes v3-drift { from { transform: translate3d(-2%,-1%,0); } to { transform: translate3d(2%,1%,0); } }
+.app.v3-app > * { position: relative; z-index: 1; }
+
+/* ── header ─────────────────────────────────────────────────────────────── */
+.v3-hdr {
+  display: flex; align-items: center; gap: 16px;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--line, rgba(150,170,200,.1));
+  background: linear-gradient(180deg, rgba(10,12,16,.96), rgba(8,10,14,.82));
+  backdrop-filter: blur(8px) saturate(120%);
+  position: sticky; top: 0; z-index: 40;
+}
+.v3-brand { display: flex; align-items: center; gap: 11px; flex: none; }
+.v3-logo { width: 30px; height: 30px; object-fit: contain; }
+.v3-brand-tx { line-height: 1.1; }
+.v3-name { font-weight: 700; letter-spacing: .2em; font-size: 13px; }
+.v3-sub { font-size: 8.5px; letter-spacing: .26em; color: var(--txt-3, #5b6675); margin-top: 2px; }
+.v3-search { flex: 1; max-width: 460px; }
+.v3-hdr-right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+
+/* ── workspace area ─────────────────────────────────────────────────────── */
+.v3-main { flex: 1; min-height: 0; padding: 16px 18px 30px; overflow-x: hidden; }
+
+/* ── tile entrance: a quiet staggered rise on mount ─────────────────────── */
+.ws-grid .ws-tile {
+  animation: v3-rise .5s cubic-bezier(.22,.61,.36,1) both;
+}
+.ws-grid .ws-tile:nth-child(1) { animation-delay: .02s; }
+.ws-grid .ws-tile:nth-child(2) { animation-delay: .06s; }
+.ws-grid .ws-tile:nth-child(3) { animation-delay: .10s; }
+.ws-grid .ws-tile:nth-child(4) { animation-delay: .14s; }
+.ws-grid .ws-tile:nth-child(5) { animation-delay: .18s; }
+.ws-grid .ws-tile:nth-child(6) { animation-delay: .22s; }
+.ws-grid .ws-tile:nth-child(7) { animation-delay: .26s; }
+.ws-grid .ws-tile:nth-child(n+8) { animation-delay: .30s; }
+@keyframes v3-rise { from { opacity: 0; transform: translateY(12px) scale(.994); } to { opacity: 1; transform: none; } }
+
+/* a touch more life on hover, within identity */
+.ws-grid .ws-tile { transition: transform .2s ease, box-shadow .25s ease, border-color .25s ease; }
+
+/* focus ring everywhere (a11y baseline) */
+.v3-app :focus-visible { outline: 2px solid var(--acc, #76e6ff); outline-offset: 2px; border-radius: 5px; }
+
+/* ── responsive ─────────────────────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .v3-hdr { gap: 10px; padding: 9px 12px; }
+  .v3-search { display: none; }       /* ⌘K still opens it */
+  .v3-brand-tx { display: none; }
+  .v3-main { padding: 12px 10px 26px; }
+}
+
+/* ── respect reduced motion (system + the in-app toggle) ────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .app.v3-app::before { animation: none; }
+  .ws-grid .ws-tile { animation: none !important; }
+}

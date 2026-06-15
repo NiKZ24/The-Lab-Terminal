@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { AlertTriangle, Search } from "lucide-react";
 import { ErrState, Num, Pct } from "../components/index";
 import { useCandles } from "../hooks/data";
+import { ema, vwap } from "../lib/indicators";
 import { INTERVALS, TV_MAP } from "../lib/constants";
 import { clamp, fmtPct, fmtPx, fmtUsd, pctClass } from "../lib/format";
 import { HL } from "../lib/hl";
@@ -90,6 +91,23 @@ function NativeChart({ candles, loading, err, onRetry }) {
       ctx.fillStyle = col;
       ctx.fillRect(x - cw / 2, y1, cw, Math.max(1, y2 - y1));
     }
+    // analytical overlays — neutral tones, deliberately NOT the up/down signal colours
+    const drawSeries = (vals, color, width, dash) => {
+      ctx.save();
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < n; i++) {
+        const v = vals[i];
+        if (v == null || !isFinite(v)) { started = false; continue; }
+        const x = xAt(i), y = yAt(v);
+        if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+      }
+      ctx.stroke(); ctx.restore();
+    };
+    const cls = candles.map((c) => c.c);
+    drawSeries(vwap(candles), "#76e6ff", 1.3, [5, 3]); // session VWAP (ice, dashed)
+    drawSeries(ema(cls, 21), "#c9a24a", 1.3, null);     // EMA 21 (muted gold)
     const last = candles[n - 1];
     const ly = yAt(last.c), lcol = last.c >= last.o ? UP : DN;
     ctx.setLineDash([4, 4]); ctx.strokeStyle = lcol + "99";
@@ -130,6 +148,12 @@ function NativeChart({ candles, loading, err, onRetry }) {
   return (
     <div ref={wrapRef} className="native-wrap" onMouseLeave={() => setHover(null)}>
       <canvas ref={cvsRef} onMouseMove={onMove} />
+      {candles && candles.length > 1 ? (
+        <div className="chart-legend" style={{ position: "absolute", top: 8, left: 10, display: "flex", gap: 12, fontFamily: "var(--mono), monospace", fontSize: 9.5, letterSpacing: ".06em", color: "#7b8698", pointerEvents: "none" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><i style={{ width: 12, height: 2, background: "#76e6ff", display: "inline-block" }} />VWAP</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><i style={{ width: 12, height: 2, background: "#c9a24a", display: "inline-block" }} />EMA 21</span>
+        </div>
+      ) : null}
       {hc ? (
         <div className="ohlc-chip">
           <span className="dim2">{new Date(hc.t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
