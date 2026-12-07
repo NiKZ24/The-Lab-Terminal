@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ageStatus,parseCandles,positive} from "./engine.js";
 import {binanceQuery} from "./client.js";
-import {registerTrial,appendTrial,recordTrialResult,validateBook,FORWARD_BARS,INTERVALS,MAX_TRIALS} from "./forward.js";
+import {registerTrial,appendTrial,recordTrialResult,validateBook,trialHistoryQuery,FORWARD_BARS,INTERVALS,MAX_TRIALS} from "./forward.js";
 const utc=t=>new Date(t).toISOString().replace("T"," ").slice(0,16)+" UTC";
 const fmt=(x,suffix="")=>Number.isFinite(x)?x.toLocaleString("en-US",{maximumFractionDigits:2})+suffix:"—";
 const empty=()=>({version:1,trials:[]});
@@ -35,7 +35,7 @@ export default function ForwardPanel({accountId,symbol,quote,feedState,now}){
   const c=new AbortController();ctrl.current=c;setBusy(t.id);setError("");setMessage("");
   try{
    if(Date.now()<t.end)throw Error("Full window not closed");
-   const p=await binanceQuery({mode:"candles",symbol:t.symbol,interval:t.interval},c.signal);
+   const p=await binanceQuery(trialHistoryQuery(t),c.signal);
    const ts=Date.now(),rows=parseCandles(p.data,INTERVALS[t.interval],ts);
    if(c.signal.aborted)return;
    write(b=>recordTrialResult(b,t,rows,ts));setMessage("Full-window simulated result saved. No proof of edge.")
@@ -48,7 +48,7 @@ export default function ForwardPanel({accountId,symbol,quote,feedState,now}){
  <h3>Freeze a research window · {symbol}</h3>
  <p>Fixed 20-bar breakout / SMA50 / ATR14, 1.5 ATR stop, 2R target, up to 10 bars. Each trial begins on the next strictly future UTC bar, runs {FORWARD_BARS} bars and is scored only after the entire window closes.</p>
  <div className="ed-tools"><label className="ed-field"><span>Trial timeframe</span><select value={interval} onChange={e=>setIntervalValue(e.target.value)}><option value="4h">4h · 30 days</option><option value="1d">1d · 180 days</option></select></label><button className="ed-primary" disabled={!key||!!state.error||!current||active||!!busy||trials.length>=MAX_TRIALS} onClick={enroll}>Register future trial</button></div>
- <p className="ed-note">Frozen assumptions: 5 bps fee and 3 bps slippage per side, adverse funding 2 bps / 8h, 0.5% risk budget and max 1× notional. Independent hypothetical 10,000 USDT per trial; no actual funds. No parameter optimization or live portfolio sizing.</p>
+ <p className="ed-note">Frozen assumptions: 5 bps fee and 3 bps slippage per side, adverse funding 2 bps / 8h, 0.5% risk budget and max 1× notional. Independent hypothetical 10,000 USDT per trial; no actual funds. Evaluation requests the exact registered window plus warmup, even when evaluated later, subject to Binance data availability. No parameter optimization or live portfolio sizing.</p>
  {!current&&<div className="ed-state ed-warning">A current matching quote is required to register.</div>}{active&&<div className="ed-state">An unevaluated trial already exists for this symbol and timeframe.</div>}{!key&&<div className="ed-state ed-warning">Sign in to save trial records.</div>}
  </div>
  {state.error&&<div className="ed-state ed-warning" role="alert">{state.error}</div>}{error&&<div className="ed-state ed-warning" role="alert">{error}</div>}{message&&<div className="ed-state" role="status">{message}</div>}

@@ -1,7 +1,8 @@
 import {ageStatus,positive,simulateSegment} from "./engine.js";
 
 export const FORWARD_VERSION="breakout-v1-prospective-180";
-export const INTERVALS=Object.freeze({"4h":14400000,"1d":86400000});
+import {TRIAL_INTERVALS} from "./window.js";
+export const INTERVALS=TRIAL_INTERVALS;
 export const FORWARD_BARS=180;
 export const WARMUP_BARS=50;
 export const FORWARD_COSTS=Object.freeze({feeBps:5,slipBps:3,fundingBps:2,riskPct:0.5});
@@ -44,6 +45,16 @@ export function appendTrial(book,trial){
  if(t.result)throw Error("Cannot register a completed trial");
  if(b.trials.some(x=>x.symbol===t.symbol&&x.interval===t.interval&&!x.result))throw Error("Evaluate the existing trial first");
  return validateBook({version:1,trials:[...b.trials,t]});
+}
+
+// Request exactly the frozen window, independent of how late evaluation occurs.
+export function trialHistoryQuery(trial,now=Date.now()){
+ const t=validateTrial(trial);
+ if(t.result)throw Error("Result already recorded");
+ if(!integer(now)||now<t.end)throw Error("Full prospective window has not closed");
+ const from=t.start-WARMUP_BARS*INTERVALS[t.interval];
+ if(from<0)throw Error("Invalid warmup start");
+ return {mode:"trial-history",symbol:t.symbol,interval:t.interval,from:String(from),to:String(t.end)};
 }
 
 // A score is only emitted after the WHOLE locked window has closed. The same

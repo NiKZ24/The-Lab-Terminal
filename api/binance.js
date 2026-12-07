@@ -1,4 +1,5 @@
 // Read-only public Binance USD-M endpoints. No API key, account or order route.
+import {trialHistoryPath} from '../src/desk/window.js';
 const BASE = 'https://fapi.binance.com';
 const SYMBOL = /^[A-Z0-9]{2,30}USDT$/;
 async function upstream(path) {
@@ -8,8 +9,13 @@ async function upstream(path) {
 }
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({error:'Read-only endpoint'});
-  const {mode,symbol,interval} = req.query || {};
-  if (mode !== 'markets' && (typeof symbol !== 'string' || !SYMBOL.test(symbol) || !['candles','interest','derivatives','risk-history'].includes(mode))) return res.status(400).json({error:'Invalid public query'});
+  const {mode,symbol,interval,from,to} = req.query || {};
+  let trialPath;
+  if(mode==='trial-history'){
+    try{trialPath=trialHistoryPath({symbol,interval,from,to});}
+    catch(e){res.setHeader('Cache-Control','no-store');return res.status(400).json({error:e.message});}
+  }
+  if (mode !== 'markets' && (typeof symbol !== 'string' || !SYMBOL.test(symbol) || !['candles','interest','derivatives','risk-history','trial-history'].includes(mode))) return res.status(400).json({error:'Invalid public query'});
   if(mode==='candles' && !['4h','1d'].includes(interval)) return res.status(400).json({error:'Unsupported interval'});
   try {
     let data;
@@ -17,6 +23,7 @@ export default async function handler(req, res) {
       const [info,tickers,marks]=await Promise.all([upstream('/fapi/v1/exchangeInfo'),upstream('/fapi/v1/ticker/24hr'),upstream('/fapi/v1/premiumIndex')]);
       data={info,tickers,marks};
     } else if(mode==='candles') data=await upstream('/fapi/v1/klines?symbol='+symbol+'&interval='+interval+'&limit=1500');
+    else if(mode==='trial-history') data=await upstream(trialPath);
     else if(mode==='risk-history') data=await upstream('/fapi/v1/markPriceKlines?symbol='+symbol+'&interval=1d&limit=99');
     else if(mode==='derivatives'){
       const [oi,funding]=await Promise.all([upstream('/futures/data/openInterestHist?symbol='+symbol+'&period=4h&limit=50'),upstream('/fapi/v1/fundingRate?symbol='+symbol+'&limit=50')]);
