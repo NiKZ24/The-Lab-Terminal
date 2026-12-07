@@ -42,7 +42,7 @@ export function simulateSegment(rows,start,end,opts={}){
  if([feeBps,slipBps,fundingBps,riskPct,intervalMs].some(x=>x===null)||Math.min(feeBps,slipBps,fundingBps)<0||Math.max(feeBps,slipBps,fundingBps)>1000||riskPct<=0||riskPct>5||start<50||end>rows.length||start>=end)throw Error("Invalid simulation configuration");
  const fee=feeBps/10000, slip=slipBps/10000;
  let equity=10000,peak=equity,dd=0;const trades=[],curve=[{time:rows[start].time,equity}];
- for(let i=start;i<end-10;){
+ for(let i=start;i<=end-10;){
   const signal=setupAt(rows,i-1);if(!signal){i++;continue}
   const sign=signal.side==="LONG"?1:-1, entry=rows[i].open*(1+sign*slip), risk=1.5*signal.atr,stop=entry-sign*risk,target=entry+sign*2*risk;
   if(stop<=0||target<=0||!(risk>0)||equity<=0){i++;continue}

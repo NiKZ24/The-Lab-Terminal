@@ -16,3 +16,11 @@ Comparison is task-specific, not a claim of market leadership. Existing V3 feeds
 | UI/UX | Desktop and mobile | Responsive scoped CSS, keyboard focus; actual browser visual/interaction audit pending |
 
 Release gate: CI unit tests, build and SSR smoke must pass; test mobile and desktop in browser, probe real feed with timestamps, apply and test DB privilege migration, inspect local ledger behavior and verify account isolation. Main is not altered.
+
+### V4.1 — research and derivatives depth
+- Fixed-rule holdout now includes cash and unlevered long-price benchmarks, double-cost sensitivity and three temporal block diagnostics. A research gate can reject weak hypotheses; a pass only calls for forward testing. Repeated holdout inspection is not independent proof.
+- Manual scan supports 1–8 selected symbols with closed-bar freshness, explicit missing-data states and cancellation on provider throttling. No notifications or orders.
+- Binance 4h OI statistics and settled funding snapshots distinguish contract units and USDT value. Cross-exchange depth remains missing.
+- CoinGlass official documentation confirms that the aggregated liquidation map endpoint is limited to Professional/Enterprise and its model intensity is not a currency amount. No key, purchase, or fake heatmap added. Reference: https://docs.coinglass.com/reference/liquidation-aggregated-map
+- Binance market data contract reference: https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics
+- AI model call is still unconfigured; no paid inference or account credential is introduced.
