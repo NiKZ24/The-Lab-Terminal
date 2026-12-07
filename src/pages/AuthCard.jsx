@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useId } from "react";
 import { Eye, EyeOff, KeyRound, Lock, Mail } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import logoImg from "../assets/logo.png";
@@ -6,15 +6,17 @@ import logoImg from "../assets/logo.png";
 const PENDING_CODE_KEY = "thelab:pendingInviteCode";
 
 function Field({ label, type, value, onChange, placeholder, icon: I, right }) {
+  const id=useId();
+  const autocomplete=label==="Email"?"email":label==="Password"?"current-password":label==="Confirm password"?"new-password":"off";
   return (
     <div className="auth-field">
-      <label>{label}</label>
+      <label htmlFor={id}>{label}</label>
       <div style={{ position: "relative" }}>
         {I ? <I size={13} style={{ position: "absolute", left: 11, top: 12, color: "var(--txt3)" }} /> : null}
         <input
           className="auth-input"
           style={{ paddingLeft: I ? 32 : 12, paddingRight: right ? 36 : 12 }}
-          type={type} value={value} onChange={onChange} placeholder={placeholder} autoComplete="off"
+          id={id} type={type} value={value} onChange={onChange} placeholder={placeholder} autoComplete={autocomplete}
         />
         {right}
       </div>
@@ -53,9 +55,11 @@ export default function AuthCard({ startMode = "login" }) {
     e.preventDefault();
     if (!email.trim() || !pw) { setMsg({ type: "err", text: "Enter your email and password." }); return; }
     setBusy(true); setMsg(null);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
-    setBusy(false);
-    if (error) setMsg({ type: "err", text: error.message });
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
+      if (error) setMsg({ type: "err", text: error.message });
+    } catch { setMsg({type:"err",text:"Sign-in service unavailable. Check your connection and retry."}); }
+    finally { setBusy(false); }
   };
 
   const doSignup = async (e) => {
@@ -66,8 +70,8 @@ export default function AuthCard({ startMode = "login" }) {
     if (pw !== pw2) { setMsg({ type: "err", text: "Passwords don't match." }); return; }
     setBusy(true); setMsg(null);
     try { localStorage.setItem(PENDING_CODE_KEY, code.trim().toUpperCase()); } catch (e2) { /* ignore */ }
+    try {
     const { data, error } = await supabase.auth.signUp({ email: em, password: pw });
-    setBusy(false);
     if (error) { setMsg({ type: "err", text: error.message }); return; }
     if (data.session) {
       setMsg({ type: "ok", text: "Account created. Setting things up…" });
@@ -75,6 +79,8 @@ export default function AuthCard({ startMode = "login" }) {
       setMsg({ type: "ok", text: "Account created. Check " + em + " for a confirmation link, then log in here — your invite code will be applied automatically." });
       setMode("login");
     }
+    } catch { setMsg({type:"err",text:"Account creation could not be confirmed. Try logging in before registering again."}); }
+    finally { setBusy(false); }
   };
 
   const doForgot = async (e) => {
@@ -82,14 +88,16 @@ export default function AuthCard({ startMode = "login" }) {
     const em = email.trim();
     if (!em) { setMsg({ type: "err", text: "Enter your email first." }); return; }
     setBusy(true); setMsg(null);
-    const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo: window.location.origin });
-    setBusy(false);
-    if (error) setMsg({ type: "err", text: error.message });
-    else setMsg({ type: "ok", text: "If an account exists for " + em + ", a password reset link has been sent." });
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(em, { redirectTo: window.location.origin });
+      if (error) setMsg({ type: "err", text: error.message });
+      else setMsg({ type: "ok", text: "If an account exists for " + em + ", a password reset link has been sent. Open it in the same browser." });
+    } catch { setMsg({type:"err",text:"Reset request could not be confirmed. Check your connection and retry."}); }
+    finally { setBusy(false); }
   };
 
   const PwToggle = (
-    <button type="button" onClick={() => setShowPw((v) => !v)}
+    <button type="button" aria-label={showPw?"Hide password":"Show password"} onClick={() => setShowPw((v) => !v)}
       style={{ position: "absolute", right: 10, top: 10, background: "none", border: "none", color: "var(--txt3)", cursor: "pointer", display: "flex" }}>
       {showPw ? <EyeOff size={13} /> : <Eye size={13} />}
     </button>

@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import {createAuthFlow,approvedProfile} from "../src/auth/flow.js";
+const session=id=>({user:{id,email:"fixture@example.invalid"}});
+const profile=(id,approved=true)=>({id,approved,is_admin:false});
+const wait=()=>new Promise(r=>setTimeout(r,5));
+function fixture(readProfile,extra={}){
+ let last,marker=extra.marker??null;
+ const flow=createAuthFlow({publish:s=>last=s,readProfile,readRecovery:()=>marker,writeRecovery:x=>marker=x,timeoutMs:extra.timeoutMs??100});
+ return {flow,state:()=>last,marker:()=>marker};
+}
+let count=0;
+async function test(name,f){await f();count++;console.log("PASS "+name)}
+await test("auth callback defers profile read",async()=>{let calls=0;const {flow,state}=fixture(async id=>{calls++;return profile(id)});flow.start();flow.event("INITIAL_SESSION",session("a"));assert.equal(calls,0);await wait();assert.equal(state().status,"ready");assert.equal(calls,1);flow.dispose()});
+await test("token refresh preserves ready profile and does not duplicate read",async()=>{let calls=0;const {flow,state}=fixture(async id=>{calls++;return profile(id)});flow.event("SIGNED_IN",session("a"));await wait();flow.event("TOKEN_REFRESHED",{...session("a"),access_token:"fixture"});assert.equal(state().status,"ready");assert.equal(calls,1);assert.equal(state().session.access_token,"fixture");flow.dispose()});
+await test("unapproved account routes to invite gate",async()=>{const {flow,state}=fixture(async id=>profile(id,false));flow.event("SIGNED_IN",session("a"));await wait();assert.equal(state().status,"needsInvite");flow.dispose()});
+await test("missing and wrong profile fail closed",async()=>{for(const row of [null,profile("other"),{id:"a",approved:"true",is_admin:false}]){const {flow,state}=fixture(async()=>row);flow.event("SIGNED_IN",session("a"));await wait();assert.equal(state().status,"error");assert.equal(state().profile,null);flow.dispose()}});
+await test("profile failure keeps session and retry can recover",async()=>{let fail=true;const {flow,state}=fixture(async id=>{if(fail)throw Error("network");return profile(id)});flow.event("SIGNED_IN",session("a"));await wait();assert.equal(state().status,"error");assert.equal(state().session.user.id,"a");fail=false;flow.retry();await wait();assert.equal(state().status,"ready");flow.dispose()});
+await test("late profile cannot restore signed-out session",async()=>{let resolve;const {flow,state}=fixture(()=>new Promise(r=>resolve=r));flow.event("SIGNED_IN",session("a"));await wait();flow.event("SIGNED_OUT",null);resolve(profile("a"));await wait();assert.equal(state().status,"signedOut");flow.dispose()});
+await test("late profile cannot replace new user",async()=>{let resolve;const {flow,state}=fixture(id=>id==="a"?new Promise(r=>resolve=r):Promise.resolve(profile(id)));flow.event("SIGNED_IN",session("a"));await wait();flow.event("SIGNED_IN",session("b"));await wait();resolve(profile("a"));await wait();assert.equal(state().profile.id,"b");flow.dispose()});
+await test("recovery event blocks dashboard even on subsequent initial and update events",async()=>{let calls=0;const {flow,state,marker}=fixture(async id=>{calls++;return profile(id)});flow.event("PASSWORD_RECOVERY",session("a"));flow.event("INITIAL_SESSION",session("a"));flow.event("USER_UPDATED",session("a"));await wait();assert.equal(state().status,"recovery");assert.equal(marker(),"a");assert.equal(calls,0);assert.equal(flow.finishRecovery("b"),false);assert.equal(flow.finishRecovery("a"),true);await wait();assert.equal(state().status,"ready");assert.equal(marker(),null);flow.dispose()});
+await test("recovery marker survives reload and clears on sign-out",()=>{const {flow,state,marker}=fixture(async id=>profile(id),{marker:"a"});flow.event("INITIAL_SESSION",session("a"));assert.equal(state().status,"recovery");flow.event("SIGNED_OUT",null);assert.equal(marker(),null);assert.equal(flow.finishRecovery("a"),false);flow.dispose()});
+await test("profile timeout aborts request and ignores late result",async()=>{let signal,resolve;const {flow,state}=fixture((id,s)=>{signal=s;return new Promise(r=>resolve=r)},{timeoutMs:20});flow.event("SIGNED_IN",session("a"));await new Promise(r=>setTimeout(r,35));assert.equal(state().status,"error");assert.equal(signal.aborted,true);resolve(profile("a"));await wait();assert.equal(state().status,"error");flow.dispose()});
+await test("initial auth watchdog prevents infinite splash",async()=>{const {flow,state}=fixture(async id=>profile(id),{timeoutMs:20});flow.start();await new Promise(r=>setTimeout(r,35));assert.equal(state().status,"error");assert.equal(state().session,null);flow.event("INITIAL_SESSION",null);assert.equal(state().status,"signedOut");flow.dispose()});
+await test("dispose ignores late requests",async()=>{let resolve;const {flow,state}=fixture(()=>new Promise(r=>resolve=r));flow.event("SIGNED_IN",session("a"));await wait();flow.dispose();resolve(profile("a"));await wait();assert.equal(state().status,"loading")});
+console.log(count+" auth checks passed");

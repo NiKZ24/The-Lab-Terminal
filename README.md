@@ -132,3 +132,6 @@ Register a 180-bar future window in the Evidence Desk before the first scored ba
 
 ### V4.3 historical portfolio risk
 Portfolio & risk can replay 90 aligned closed daily Binance mark returns across up to 12 recorded contracts after explicit consent to public symbol requests. The snapshot shows signed exposure, correlation and observed tail scenarios; all private position arithmetic stays in the browser. Not a liquidation or probability model.
+
+### V4.4 account access
+Preview management links from commit statuses are not terminal URLs. Use the deployment's Visit link with authorized Vercel access; do not bypass deployment protection. Account routing now distinguishes session/profile errors from signed-out state and offers password recovery completion. Supabase redirect allowlist, profile permissions migration, real login/reset and browser audit must be verified before production release.

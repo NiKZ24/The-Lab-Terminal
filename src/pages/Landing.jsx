@@ -16,7 +16,7 @@ function DiscordIcon({ size = 16 }) {
 }
 
 export default function Landing() {
-  const [showAuth, setShowAuth] = useState(false);
+  const [showAuth, setShowAuth] = useState(()=>typeof window!=="undefined"&&new URLSearchParams(window.location.hash.slice(1)).has("error"));
   const [startMode, setStartMode] = useState("login");
   const glowRef = useRef(null);
   const open = (m) => { setStartMode(m); setShowAuth(true); };
