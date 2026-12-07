@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { registerPanel } from "./registry";
+import DeskPanel from "../desk/DeskPanel.jsx";
 import { actions, terminal, useTerminal } from "../store/terminal";
 import { useData } from "../data/DataProvider";
 
@@ -67,6 +68,7 @@ export function registerRealPanels() {
   const R = (key, title, icon, group, render, defaultW, defaultH, minW) =>
     registerPanel({ key, title, icon, group, render, defaultW, defaultH, minW: minW || 4 });
 
+  R("evidence", "Evidence Desk", Gauge, "Decision workspace", () => <DeskPanel />, 12, "xl", 12);
   // Markets
   R("watchlist", "Watchlist", Layers, "Markets", () => <WatchlistTile />, 8, "lg", 6);
   R("scanner", "Scanner — Top Movers", BarChart3, "Markets", () => <ScannerTile />, 8, "lg", 6);

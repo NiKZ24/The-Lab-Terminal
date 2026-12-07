@@ -120,3 +120,6 @@ verify/                    headless test entrypoints
 
 See `ARCHITECTURE.md` for how the workspace, store and data layer fit together,
 and `CHANGELOG.md` for what changed in v3.
+
+## V4 Evidence Desk (development branch)
+Open **Evidence Desk** in the terminal header. Binance USD-M public scanner, manually recorded portfolio & stress analysis, fixed breakout research simulation, actual-close journal, and a deterministic evidence brief. No orders, AI calls, authenticated exchange sync or fabricated signals. Ledger is local to the browser/account, unencrypted; don't use on a shared device. Never enter API secrets. Existing V3 workspaces remain unchanged. Vite dev supports the read-only Binance relay; live connectivity depends on deployment location/access restrictions. `npm test` runs pure engine and ledger tests; `npm run test:render` renders the real workspace headlessly. Apply `supabase/migrations/20261207_profile_permissions.sql` to the existing database after review before release; code commit does not migrate the deployed database.

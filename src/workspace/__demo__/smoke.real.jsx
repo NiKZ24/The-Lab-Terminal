@@ -113,5 +113,10 @@ order.forEach((id) => {
 console.log("\n— loading state (graceful degradation) —");
 order.forEach((id) => renderWS(id, loading, "wait"));
 
+actions.openEvidenceDesk();
+const deskHtml = dec(renderToStaticMarkup(React.createElement(DataCtx.Provider,{value:loading},React.createElement(WorkspaceGrid))));
+ok(deskHtml.includes("Decision workspace") && deskHtml.includes("Market scanner") && !deskHtml.includes("Unknown panel"),"Evidence Desk renders with no network or account");
+actions.openEvidenceDesk();
+ok(terminal.getState().workspaces.order.filter(x=>x==="evidence-desk").length===1,"Evidence Desk opens without duplication");
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

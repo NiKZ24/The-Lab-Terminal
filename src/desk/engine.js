@@ -1,4 +1,4 @@
-export function number(v){return v===null||v===undefined||String(v).trim()===""||!Number.isFinite(Number(v))?null:Number(v)}
+export function number(v){return (typeof v!=="number"&&typeof v!=="string")||String(v).trim()===""||!Number.isFinite(Number(v))?null:Number(v)}
 
 export function positive(v){const n=number(v);return n!==null&&n>0?n:null}
 
@@ -83,9 +83,9 @@ export function positionInput(p){
 export function riskSummary(positions,quotes,equity,now=Date.now()){
  const cap=positive(equity);const map=new Map(quotes.map(q=>[q.symbol,q]));
  const rows=positions.map(p=>{
-  const q=map.get(p.symbol),status=ageStatus(q?.markTime,now),mark=positive(q?.mark),sign=p.side==="LONG"?1:-1;
+  const q=map.get(p.symbol),mark=positive(q?.mark),status=mark===null?"missing":ageStatus(q?.markTime,now),sign=p.side==="LONG"?1:-1;
   const current=mark!==null&&status==="fresh";
-  const crossed=current&&p.stop!==null&&p.stop!==undefined&&(sign>0?mark<=p.stop:mark>=p.stop);
+  const crossed=current&&positive(p.stop)!==null&&(sign>0?mark<=p.stop:mark>=p.stop);
   const liqCrossed=current&&positive(p.liquidation)!==null&&(sign>0?mark<=p.liquidation:mark>=p.liquidation);
   return {...p,mark,markTime:q?.markTime??null,status,notional:current?p.qty*mark:null,pnl:current?sign*p.qty*(mark-p.entry):null,stopCrossed:crossed,liqCrossed,stopRisk:current&&positive(p.stop)!==null&&!crossed?Math.max(0,sign*p.qty*(mark-p.stop)):null,liqDistancePct:current&&positive(p.liquidation)!==null?100*sign*(mark-p.liquidation)/mark:null};
  });

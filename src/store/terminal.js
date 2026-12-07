@@ -161,6 +161,11 @@ export const actions = {
   setSetting: (key, val) =>
     terminal.setState((s) => ({ settings: { ...s.settings, [key]: typeof val === "function" ? val(s.settings[key]) : val } })),
 
+  openEvidenceDesk: () => terminal.setState((s) => {
+    const id = "evidence-desk", w = s.workspaces;
+    if (w.map[id]) return { workspaces: { ...w, active: id } };
+    return { workspaces: { ...w, active: id, order: [...w.order, id], map: { ...w.map, [id]: { id, name: "Evidence Desk", tiles: [tile("evidence", 12, "xl")] } } } };
+  }),
   setActiveWorkspace: (id) =>
     terminal.setState((s) => (s.workspaces.map[id] ? { workspaces: { ...s.workspaces, active: id } } : null)),
 
