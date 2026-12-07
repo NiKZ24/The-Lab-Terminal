@@ -126,3 +126,6 @@ Open **Evidence Desk** in the terminal header. Binance USD-M public scanner, man
 
 ### V4.1 research and signal intelligence
 The Evidence Desk includes a manual, rate-bounded research scan and a Binance derivatives snapshot. Research shows an unlevered long price proxy, cash, double-cost sensitivity and three temporal blocks. All candidates remain unvalidated; no automatic trading or background alerts. Provider restrictions are surfaced, never bypassed.
+
+### V4.2 prospective research
+Register a 180-bar future window in the Evidence Desk before the first scored bar. The locked strategy/costs are evaluated only when the full window has closed, using complete Binance candles and a preceding warmup. Local manual research record only: no backdated registration via normal UI, no actual orders, no server-backed tamper proof or proven edge.
