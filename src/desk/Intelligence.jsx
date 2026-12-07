@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {binanceQuery} from "./client.js";
 import {ageStatus,parseCandles,positive} from "./engine.js";
-import {scanCandidate,derivativeSnapshot} from "./research.js";
+import {scanCandidate,derivativeSnapshot,derivativeDisplay} from "./research.js";
 import {scanSnapshotStatus} from "./signal-freshness.js";
 const fmt=(x,d=2)=>Number.isFinite(x)?x.toLocaleString("en-US",{maximumFractionDigits:d}):"—";
 const pct=x=>Number.isFinite(x)?fmt(x)+"%":"—";
@@ -14,18 +14,18 @@ export function ResearchEvidence({data}){
  <div className="ed-tablewrap"><table className="ed-table"><thead><tr><th>Holdout block</th><th>Trades</th><th>Net return</th><th>Expectancy R</th></tr></thead><tbody>{data.blocks.map((b,i)=><tr key={b.from}><td>{i+1} · {utc(b.from)}</td><td>{b.trades}</td><td>{pct(b.netPct)}</td><td>{fmt(b.expectancyR)}</td></tr>)}</tbody></table></div>
  <div className="ed-state ed-warning">{data.gate}{data.reasons.map(x=><div key={x}>{x}</div>)}</div><p className="ed-note">{data.benchmark.description} {data.limitations}</p></div>
 }
-export function DerivativesEvidence({symbol}){
+export function DerivativesEvidence({symbol,now=Date.now()}){
  const [job,setJob]=useState({});const ctrl=useRef(null);
  useEffect(()=>()=>ctrl.current?.abort(),[]);
- const data=job.symbol===symbol?job.data:null;
+ const data=job.symbol===symbol&&job.data?derivativeDisplay(job.data,now):null;
  async function load(){
   ctrl.current?.abort();const c=new AbortController();ctrl.current=c;setJob({symbol,loading:true});
-  try{const p=await binanceQuery({mode:"derivatives",symbol},c.signal);const d=derivativeSnapshot(p.data.oi,p.data.funding,Date.now());if(!c.signal.aborted)setJob({symbol,data:d,receivedAt:p.receivedAt})}
+  try{const p=await binanceQuery({mode:"derivatives",symbol},c.signal);const d=derivativeSnapshot(p.data.oi,p.data.funding,Date.now(),symbol);if(!c.signal.aborted)setJob({symbol,data:d,receivedAt:p.receivedAt})}
   catch(e){if(!c.signal.aborted)setJob({symbol,error:e.message})}
  }
  return <div className="ed-form"><div className="ed-sectionhead"><div><h3>Derivatives evidence · {symbol}</h3><p>Binance only · Public OI and settled funding · Not cross-exchange aggregates</p></div><button disabled={!valid.test(symbol)||job.loading&&job.symbol===symbol} onClick={load}>{job.loading&&job.symbol===symbol?"Loading…":"Fetch OI / funding"}</button></div>
  {job.symbol===symbol&&job.error&&<div className="ed-state ed-warning">{job.error}</div>}
- {data&&<><div className="ed-metrics"><div className="ed-metric"><span>Open interest (base units)</span><strong>{fmt(data.oiUnits)}</strong><small>{utc(data.oiAt)}</small></div><div className="ed-metric"><span>OI value (USDT)</span><strong>{fmt(data.oiValue)}</strong></div><div className="ed-metric"><span>24h OI change (units)</span><strong>{pct(data.oiChange24hPct)}</strong></div><div className="ed-metric"><span>24h OI value change</span><strong>{pct(data.oiNotionalChange24hPct)}</strong></div><div className="ed-metric"><span>Last settled funding</span><strong>{data.lastSettledFunding===null?"—":fmt(data.lastSettledFunding*100,5)+"%"}</strong><small>{utc(data.fundingAt)}</small></div></div><p className="ed-note">Snapshot received {utc(job.receivedAt)}. OI units and value changes differ because price changes. Latest funding is a settled observation; no assumed funding interval or annualization. No inferred liquidation map.</p></>}
+ {data&&<><div className="ed-state" role="status">OI: {data.oiStatus} · Settled funding: {data.fundingStatus}. Snapshot only; fetch again for updates.</div><div className="ed-metrics"><div className="ed-metric"><span>Open interest (base units)</span><strong>{fmt(data.oiUnits)}</strong><small>{utc(data.oiAt)}</small></div><div className="ed-metric"><span>OI value (USDT)</span><strong>{fmt(data.oiValue)}</strong></div><div className="ed-metric"><span>24h OI change (units)</span><strong>{pct(data.oiChange24hPct)}</strong></div><div className="ed-metric"><span>24h OI value change</span><strong>{pct(data.oiNotionalChange24hPct)}</strong></div><div className="ed-metric"><span>Last settled funding</span><strong>{data.lastSettledFunding===null?"—":fmt(data.lastSettledFunding*100,5)+"%"}</strong><small>{utc(data.fundingAt)}</small></div></div><p className="ed-note">Snapshot received {utc(job.receivedAt)}. OI units and value changes differ because price changes. 24h changes require an exact timestamp match. OI expires after 8h and settled funding after 24h; these are age limits, not live-data guarantees. Latest funding is a settled observation; no assumed funding interval or annualization. No inferred liquidation map.</p></>}
  </div>
 }
 export function SignalScreen({quotes,feedState,now,selectSymbol,onResearch}){

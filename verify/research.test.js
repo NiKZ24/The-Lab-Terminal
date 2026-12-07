@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {benchmark,robustness,scanCandidate,derivativeSnapshot} from "../src/desk/research.js";
+import {benchmark,robustness,scanCandidate,derivativeSnapshot,derivativeDisplay} from "../src/desk/research.js";
 import {simulateSegment} from "../src/desk/engine.js";
 const ms=14400000,now=1800000000000;
 const bars=(n,drift=.004)=>Array.from({length:n},(_,i)=>{const p=100*Math.pow(1+drift,i),t=now-(n-i)*ms;return {time:t,end:t+ms-1,open:p,high:p*1.001,low:p*.999,close:p*1.0001,volume:1000}});
@@ -19,3 +19,33 @@ check("missing exact 24h OI comparison not substituted",()=>assert.equal(derivat
 check("stale OI suppressed",()=>assert.equal(derivativeSnapshot([{timestamp:now-28800001,sumOpenInterest:"100",sumOpenInterestValue:"10000"}],[],now).oiUnits,null));
 check("final full ten-bar window eligible",()=>{const t=simulateSegment(data,50,60);assert.ok(t.trades.length===1);assert.ok(t.trades[0].exitTime<=data[59].end)});
 console.log(n+" research checks passed");
+
+function checks(snapshot,display,check){
+ const now=1800000000000,day=86400000,h8=28800000,symbol="BTCUSDT";
+ const oi=[{symbol,timestamp:now-day,sumOpenInterest:"100",sumOpenInterestValue:"10000"},{symbol,timestamp:now,sumOpenInterest:"120",sumOpenInterestValue:"24000"}],f=[{symbol,fundingTime:now,fundingRate:"0"}];
+ const d=snapshot(oi,f,now,symbol);
+ const throws=fn=>{try{fn();return false}catch{return true}};
+ check(Math.abs(d.oiChange24hPct-20)<1e-8&&Math.abs(d.oiNotionalChange24hPct-140)<1e-8,"units versus value");
+ check(d.lastSettledFunding===0,"zero funding retained");
+ check(snapshot([...oi,oi[1]],[...f,f[0]],now,symbol).fundingSamples===1,"deduplicate identical records");
+ check(throws(()=>snapshot([...oi,{...oi[1],sumOpenInterest:"121"}],f,now,symbol)),"conflicting OI");
+ check(throws(()=>snapshot(oi,[...f,{...f[0],fundingRate:"0.01"}],now,symbol)),"conflicting funding");
+ check(throws(()=>snapshot([{...oi[0],symbol:"ETHUSDT"}],f,now,symbol)),"wrong symbol");
+ check(throws(()=>snapshot(oi,[{...f[0],fundingTime:now+1}],now,symbol)),"future funding");
+ check(throws(()=>snapshot([{...oi[0],timestamp:0}],f,now,symbol)),"zero timestamp");
+ check(throws(()=>snapshot([{...oi[0],timestamp:now-.5}],f,now,symbol)),"fractional timestamp");
+ check(throws(()=>snapshot(oi,[null],now,symbol)),"null row");
+ check(throws(()=>snapshot([{...oi[0],sumOpenInterest:"bad"}],f,now,symbol)),"malformed numeric");
+ check(snapshot([{...oi[0],timestamp:now-day+1},oi[1]],f,now,symbol).oiChange24hPct===null,"exact 24h comparison");
+ check(display(d,now+h8).oiStatus==="snapshot","OI age boundary");
+ const e=display(d,now+h8+1);
+ check(e.oiStatus==="expired"&&e.oiUnits===null&&e.oiValue===null&&e.oiChange24hPct===null&&e.oiNotionalChange24hPct===null&&e.lastSettledFunding===0,"OI expires independently");
+ check(display(d,now+day).fundingStatus==="snapshot","funding age boundary");
+ check(display(d,now+day+1).lastSettledFunding===null&&display(d,now+day+1).observedFundingSum===null,"funding expires");
+ check(display(d,now-1).oiStatus==="missing"&&display(d,NaN).fundingStatus==="missing","clock invalid");
+ check(display(snapshot([],[],now,symbol),now).oiStatus==="missing","empty payload missing");
+ check(d.oiUnits===120&&d.lastSettledFunding===0,"original unchanged");
+ check(snapshot(oi.slice().reverse(),f,now,symbol).oiUnits===120,"out of order valid");
+}
+checks(derivativeSnapshot,derivativeDisplay,(ok,label)=>assert.ok(ok,label));
+console.log('20 derivatives integrity checks passed');

@@ -46,14 +46,36 @@ export function scanCandidate(rows,quote,intervalMs,now=Date.now(),opts={}){
  const r=robustness(rows,{...opts,intervalMs});
  return {state:r.gate==="FORWARD TEST REQUIRED"?"RESEARCH CANDIDATE":"RESEARCH GATE NOT MET",side:s.side,signalTime:s.time,signalClose:s.close,atr:s.atr,mark:quote.mark,markTime:quote.markTime,holdoutTrades:r.tradeCount,holdoutNetPct:r.baseNetPct,doubleCostNetPct:r.stressedNetPct,positiveBlocks:r.positiveBlocks,reasons:r.reasons};
 }
-export function derivativeSnapshot(oi,funding,now=Date.now()){
- if(!Array.isArray(oi)||!Array.isArray(funding))throw Error("Invalid derivatives payload");
- const cleanOI=oi.map(x=>({t:number(x.timestamp),units:positive(x.sumOpenInterest),value:positive(x.sumOpenInterestValue)})).filter(x=>x.t!==null&&x.t<=now&&x.units!==null&&x.value!==null).sort((a,b)=>a.t-b.t);
- const cleanFunding=funding.map(x=>({t:number(x.fundingTime),rate:number(x.fundingRate)})).filter(x=>x.t!==null&&x.t<=now&&x.rate!==null).sort((a,b)=>a.t-b.t);
- const last=cleanOI.at(-1),first=last&&cleanOI.find(x=>x.t>=last.t-86400000&&x.t<=last.t-86400000+60000);
+export function derivativeSnapshot(oi,funding,now=Date.now(),symbol=null){
+ if(!Array.isArray(oi)||!Array.isArray(funding)||!Number.isSafeInteger(now)||now<=0)throw Error("Invalid derivatives payload");
+ function unique(raw,parse){
+  const seen=new Map();
+  for(const x of raw){
+   if(!x||typeof x!=="object"||Array.isArray(x)||(symbol!==null&&x.symbol!==symbol))throw Error("Invalid derivatives record or symbol");
+   const row=parse(x);
+   if(!Number.isSafeInteger(row.t)||row.t<=0||row.t>now||Object.values(row).some(v=>v===null))throw Error("Invalid derivatives timestamp or value");
+   const prior=seen.get(row.t);
+   if(prior&&Object.keys(row).some(k=>row[k]!==prior[k]))throw Error("Conflicting derivatives samples");
+   seen.set(row.t,row);
+  }
+  return [...seen.values()].sort((a,b)=>a.t-b.t);
+ }
+ const cleanOI=unique(oi,x=>({t:number(x.timestamp),units:positive(x.sumOpenInterest),value:positive(x.sumOpenInterestValue)}));
+ const cleanFunding=unique(funding,x=>({t:number(x.fundingTime),rate:number(x.fundingRate)}));
+ const last=cleanOI.at(-1),first=last&&cleanOI.find(x=>x.t===last.t-86400000);
  const latestFunding=cleanFunding.at(-1);
  const recentFunding=latestFunding?cleanFunding.filter(x=>x.t>latestFunding.t-86400000):[];
  const oiFresh=last&&now-last.t<=28800000;
- // Missing samples must not be described as a complete funding total.
  return {oiUnits:oiFresh?last.units:null,oiValue:oiFresh?last.value:null,oiAt:last?.t??null,oiChange24hPct:oiFresh&&first?100*(last.units/first.units-1):null,oiNotionalChange24hPct:oiFresh&&first?100*(last.value/first.value-1):null,fundingAt:latestFunding?.t??null,lastSettledFunding:latestFunding&&now-latestFunding.t<=86400000?latestFunding.rate:null,fundingSamples:recentFunding.length,observedFundingSum:recentFunding.length?sum(recentFunding.map(x=>x.rate)):null,source:"Binance USD-M public REST; OI statistics 4h and settled funding history"};
+}
+
+export function derivativeDisplay(snapshot,now){
+ function status(t,value,maxAge){
+  if(!Number.isSafeInteger(now)||!Number.isSafeInteger(t)||t<=0||t>now)return "missing";
+  if(now-t>maxAge)return "expired";
+  return Number.isFinite(value)?"snapshot":"missing";
+ }
+ const oiStatus=status(snapshot.oiAt,snapshot.oiUnits,28800000);
+ const fundingStatus=status(snapshot.fundingAt,snapshot.lastSettledFunding,86400000);
+ return {...snapshot,oiStatus,fundingStatus,oiUnits:oiStatus==="snapshot"?snapshot.oiUnits:null,oiValue:oiStatus==="snapshot"?snapshot.oiValue:null,oiChange24hPct:oiStatus==="snapshot"?snapshot.oiChange24hPct:null,oiNotionalChange24hPct:oiStatus==="snapshot"?snapshot.oiNotionalChange24hPct:null,lastSettledFunding:fundingStatus==="snapshot"?snapshot.lastSettledFunding:null,fundingSamples:fundingStatus==="snapshot"?snapshot.fundingSamples:null,observedFundingSum:fundingStatus==="snapshot"?snapshot.observedFundingSum:null};
 }
