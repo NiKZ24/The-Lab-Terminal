@@ -12,8 +12,12 @@ export function validateLedger(raw){
   const journal=raw.journal.map(p=>{
     const pos=validatePosition(p);if(!positive(p.closedAt)||p.closedAt<p.recordedAt)throw Error("Invalid close timestamp");
     const item=closeRecord(pos,p.exit,p.fees,p.closedAt);
-    const funding=number(p.funding);
-    return {...item,funding,netPnl:funding===null?null:item.netBeforeFunding+funding};
+    const closed=withFunding(item,p.funding);
+    if(p.originPositionId!==undefined){
+      if(typeof p.originPositionId!=="string"||!p.originPositionId||p.originPositionId===p.id)throw Error("Invalid partial close origin");
+      return {...closed,originPositionId:p.originPositionId};
+    }
+    return closed;
   });
   const equity=raw.equity===null?null:positive(raw.equity);
   if(raw.equity!==null&&(equity===null||!positive(raw.equityAt)))throw Error("Invalid equity snapshot");
@@ -27,13 +31,53 @@ export function savePosition(ledger,draft,id,now=Date.now()){
   const item={...record,id,recordedAt:existing?.recordedAt??now};
   return {...ledger,positions:existing?ledger.positions.map(p=>p.id===id?item:p):[...ledger.positions,item]};
 }
-export function recordClose(ledger,id,exit,fees,funding,now=Date.now()){
+function withFunding(item,funding){
+  const f=number(funding);
+  if(funding!==null&&funding!==undefined&&String(funding).trim()!==""&&f===null)throw Error("Invalid funding");
+  const netPnl=f===null?null:item.netBeforeFunding+f;
+  if(!Number.isFinite(item.grossPnl)||!Number.isFinite(item.netBeforeFunding)||(netPnl!==null&&!Number.isFinite(netPnl)))throw Error("P&L exceeds numeric range");
+  return {...item,funding:f,netPnl};
+}
+// Subtract canonical decimal representations to avoid binary residuals such as 0.3 - 0.1.
+function decimalParts(n){
+  const [mantissa,exponent="0"]=String(n).toLowerCase().split("e");
+  const [whole,fraction=""]=mantissa.split(".");
+  return {units:BigInt(whole+fraction),scale:fraction.length-Number(exponent)};
+}
+function scaled(p,s){return p.units*10n**BigInt(s-p.scale)}
+export function remainingQuantity(total,closed){
+  const a=positive(total),b=positive(closed);
+  if(a===null||b===null||b>a)throw Error("Close quantity must be positive and no greater than the open quantity");
+  if(a===b)return 0;
+  const x=decimalParts(a),y=decimalParts(b),s=Math.max(x.scale,y.scale);
+  const diff=scaled(x,s)-scaled(y,s),remaining=Number(diff.toString()+"e"+(-s));
+  if(!Number.isFinite(remaining)||remaining<=0)throw Error("Remaining quantity exceeds numeric precision");
+  const z=decimalParts(remaining),t=Math.max(s,z.scale);
+  if(scaled(z,t)!==diff*10n**BigInt(t-s))throw Error("Remaining quantity exceeds numeric precision");
+  return remaining;
+}
+export function recordReduction(ledger,id,qty,exit,fees,funding,closeId,now=Date.now()){
   const p=ledger.positions.find(x=>x.id===id);
   if(!p)throw Error("Position not found");
   if(ledger.journal.length>=5000)throw Error("Journal limit reached");
-  const x=closeRecord(p,exit,fees,now),f=number(funding);
-  if(funding!==null&&funding!==undefined&&String(funding).trim()!==""&&f===null)throw Error("Invalid funding");
-  return {...ledger,positions:ledger.positions.filter(y=>y.id!==id),journal:[{...x,funding:f,netPnl:f===null?null:x.netBeforeFunding+f},...ledger.journal]};
+  if(!Number.isSafeInteger(now)||now<p.recordedAt)throw Error("Invalid close timestamp");
+  const remaining=remainingQuantity(p.qty,qty),partial=remaining>0;
+  if(partial&&(typeof closeId!=="string"||!closeId||ledger.positions.some(x=>x.id===closeId)||ledger.journal.some(x=>x.id===closeId)))throw Error("Unique partial close ID required");
+  const closed={...p,qty:positive(qty),id:partial?closeId:id};
+  const item=withFunding(closeRecord(closed,exit,fees,now),funding);
+  // After a size change, do not imply the old exchange levels or equity remain valid.
+  const positions=partial?ledger.positions.map(x=>x.id===id?{...x,qty:remaining,stop:null,target:null,liquidation:null}:x):ledger.positions.filter(x=>x.id!==id);
+  return {...ledger,positions,journal:[partial?{...item,originPositionId:id}:item,...ledger.journal],equity:null,equityAt:null};
+}
+export function recordClose(ledger,id,exit,fees,funding,now=Date.now()){
+  const p=ledger.positions.find(x=>x.id===id);
+  if(!p)throw Error("Position not found");
+  return recordReduction(ledger,id,p.qty,exit,fees,funding,null,now);
+}
+export function journalTotals(journal){
+  const sum=key=>{const v=journal.reduce((s,x)=>s+x[key],0);return Number.isFinite(v)?v:null};
+  const missingFunding=journal.filter(x=>x.funding===null).length;
+  return {records:journal.length,missingFunding,gross:sum("grossPnl"),fees:sum("fees"),beforeFunding:sum("netBeforeFunding"),net:missingFunding?null:sum("netPnl")};
 }
 export function setEquitySnapshot(ledger,value,now=Date.now()){
   if(String(value??"").trim()==="")return {...ledger,equity:null,equityAt:null};
