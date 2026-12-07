@@ -9,6 +9,7 @@ import ForwardPanel from "./ForwardPanel.jsx";
 import PortfolioHistory from "./PortfolioHistory.jsx";
 import AnalystPanel from "./AnalystPanel.jsx";
 import DepthPanel from "./DepthPanel.jsx";
+import {scanMarkets} from "./market-screen.js";
 import "./desk.css";
 const fmt=(v,d=2)=>v===null||v===undefined||!Number.isFinite(v)?"—":v.toLocaleString("en-US",{maximumFractionDigits:d});
 const usd=v=>v===null||v===undefined||!Number.isFinite(v)?"—":fmt(v)+" USDT";
@@ -42,7 +43,7 @@ function Desk({accountId,authorized}){
  const key=accountId?"thelab.evidence.v1."+accountId:null;
  const [initial]=useState(()=>readLedger(key));
  const [ledger,setLedger]=useState(initial.ledger),[storageError,setStorageError]=useState(initial.error);
- const [tab,setTab]=useState("markets"),[symbol,setSymbol]=useState("BTCUSDT"),[filter,setFilter]=useState(""),[sort,setSort]=useState("volume");
+ const [tab,setTab]=useState("markets"),[symbol,setSymbol]=useState("BTCUSDT"),[filter,setFilter]=useState(""),[sort,setSort]=useState("volume"),[minVolume,setMinVolume]=useState(0);
  const [draft,setDraft]=useState(()=>emptyDraft("BTCUSDT")),[editId,setEditId]=useState(null);
  const [equity,setEquity]=useState(initial.ledger.equity??""),[closing,setClosing]=useState(null),[closeForm,setCloseForm]=useState({qty:"",exit:"",fees:"",funding:"",confirmed:false});
  const [message,setMessage]=useState(""),[formError,setFormError]=useState("");
@@ -55,7 +56,8 @@ function Desk({accountId,authorized}){
  const isCurrent=q=>feedState==="fresh"&&ageStatus(q?.markTime,now)==="fresh"&&positive(q?.mark)!==null;
  const risk=useMemo(()=>deskRisk(ledger,current,now),[ledger,feed.rows,feedState,now]);
  const brief=evidenceBrief(ledger,risk,feed.rows.length,feedState,now);
- const rows=useMemo(()=>feed.rows.filter(x=>x.symbol.includes(filter.trim().toUpperCase())).sort((a,b)=>sort==="change"?(b.change??-Infinity)-(a.change??-Infinity):sort==="funding"?Math.abs(b.funding??0)-Math.abs(a.funding??0):(b.quoteVolume??0)-(a.quoteVolume??0)).slice(0,80),[feed.rows,filter,sort]);
+ const screen=useMemo(()=>scanMarkets(feed.rows,{filter,sort,minVolume,feedState,now}),[feed.rows,filter,sort,minVolume,feedState,now]);
+ const rows=screen.rows;
  function save(next,text){
   if(storageError){setFormError(storageError);return false}
   try{const checked=validateLedger(next);if(key)window.localStorage.setItem(key,JSON.stringify(checked));setLedger(checked);setFormError("");setMessage(text+(key?" · saved on this device":" · session only"));return true}
@@ -95,9 +97,17 @@ function Desk({accountId,authorized}){
   <div className="ed-focus"><div><label className="ed-field"><span>Focused Binance symbol</span><input list="ed-symbols" value={symbol} onChange={e=>selectSymbol(e.target.value.toUpperCase().trim())}/></label><datalist id="ed-symbols">{feed.rows.map(q=><option key={q.symbol} value={q.symbol}/>)}</datalist></div><Metric label="Mark price" value={isCurrent(quote)?fmt(quote.mark,8):"—"} detail={quote?"Exchange timestamp "+when(quote.markTime):"No quote"}/><Metric label="24h change" value={feedState==="fresh"&&ageStatus(quote?.tickerTime,now)==="fresh"?pct(quote.change):"—"}/><Metric label="Latest funding / interval" value={isCurrent(quote)&&quote.funding!==null?pct(quote.funding*100):"—"} detail={quote?.fundingNext?"Next "+when(quote.fundingNext):null}/></div>
   {storageError&&<State kind="ed-warning">{storageError}</State>}
   {formError&&<State kind="ed-warning">{formError}</State>}{message&&<State>{message}</State>}
-  {tab==="markets"&&<><div className="ed-sectionhead"><div><h3>Market scanner</h3><p>Active USDT-margined perpetual contracts; public exchange data. Not ranked trade signals.</p></div><div className="ed-tools"><input aria-label="Filter symbol" placeholder="Search symbol…" value={filter} onChange={e=>setFilter(e.target.value)}/><select aria-label="Sort markets" value={sort} onChange={e=>setSort(e.target.value)}><option value="volume">24h volume</option><option value="change">24h change</option><option value="funding">Absolute funding</option></select></div></div>
-  {!rows.length?<State>{feed.loading?"Loading markets…":"No matching markets or feed unavailable."}</State>:<Table headers={["Symbol","Mark price","24h change","24h quote volume","Funding / interval","Mark status"]}>{rows.map(q=>{const fresh=isCurrent(q),tickerFresh=feedState==="fresh"&&ageStatus(q.tickerTime,now)==="fresh";return <tr key={q.symbol}><td><button className="ed-symbol" aria-pressed={symbol===q.symbol} onClick={()=>selectSymbol(q.symbol)}>{q.symbol}</button></td><td>{fresh?fmt(q.mark,8):"—"}</td><td className={tickerFresh?tone(q.change):""}>{tickerFresh?pct(q.change):"—"}</td><td>{tickerFresh?fmt(q.quoteVolume,0):"—"}</td><td className={fresh?tone(q.funding):""}>{fresh&&q.funding!==null?pct(q.funding*100):"—"}</td><td>{fresh?"CURRENT":feedState!=="fresh"?"FEED UNAVAILABLE":ageStatus(q.markTime,now).toUpperCase()}<small>{when(q.markTime)}</small></td></tr>})}</Table>}
-  <p className="ed-note">Showing {rows.length} of {feed.rows.length} contracts (max 80 shown). Last funding rate is not annualized. Refresh every 45 seconds while this panel is open; rate-limit errors back off. No background service.</p></>}
+  {tab==="markets"&&<><div className="ed-sectionhead"><div><h3>Market scanner</h3><p>Binance USDT perpetuals · Market observations, not trade signals.</p></div></div>
+  <div className="ed-screen-controls">
+   <label className="ed-field"><span>Search contracts</span><input placeholder="BTC, ETH…" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
+   <label className="ed-field"><span>Rank by</span><select value={sort} onChange={e=>setSort(e.target.value)}><option value="volume">Most traded · 24h</option><option value="gainers">Top gainers · 24h</option><option value="losers">Top losers · 24h</option><option value="funding">Largest absolute funding</option><option value="fundingHigh">Highest funding</option><option value="fundingLow">Lowest funding</option></select></label>
+   <label className="ed-field"><span>Minimum 24h volume</span><select value={minVolume} onChange={e=>setMinVolume(Number(e.target.value))}><option value={0}>Any volume</option><option value={1000000}>1M USDT</option><option value={10000000}>10M USDT</option><option value={100000000}>100M USDT</option></select></label>
+   <button onClick={()=>{setFilter("");setSort("volume");setMinVolume(0)}}>Reset filters</button>
+  </div>
+  <div className="ed-metrics ed-screen-summary"><Metric label="Contracts matched" value={screen.matched} detail={feed.rows.length+" received"}/><Metric label="Eligible after volume filter" value={screen.eligible}/><Metric label="Current ranked values" value={screen.ranked}/><Metric label="Missing / stale rank values" value={screen.unranked}/></div>
+  {feedState!=="fresh"&&<State kind="ed-warning">Feed not current. Ranking and quote values are withheld until fresh exchange data returns.</State>}
+  {!rows.length?<State>{feed.loading?"Loading markets…":minVolume>0?"No contracts meet the current volume filter with fresh volume data.":"No matching markets or feed unavailable."}</State>:<Table headers={["Rank","Symbol","Mark price","24h change","24h quote volume (USDT)","Funding / interval","Mark status"]}>{rows.map(v=>{const q=v.q;return <tr key={q.symbol}><td>{v.rank??"—"}</td><td><button className="ed-symbol" aria-pressed={symbol===q.symbol} onClick={()=>selectSymbol(q.symbol)}>{q.symbol}</button></td><td>{fmt(v.mark,8)}</td><td className={tone(v.change)}>{pct(v.change)}</td><td>{fmt(v.volume,0)}</td><td className={tone(v.funding)}>{v.funding===null?"—":pct(v.funding*100)}</td><td>{v.markStatus}<small>{when(q.markTime)}</small></td></tr>})}</Table>}
+  <p className="ed-note">Showing {rows.length} of {screen.eligible} eligible contracts (max 80). Ranks use current selected metric only; unavailable values are unranked and listed last. Active minimum volume excludes unknown or stale volume. Last funding is not annualized; intervals can differ. Refresh every 45 seconds while this panel is open; rate-limit errors back off. No background service.</p></>}
   {tab==="signals"&&<SignalScreen quotes={feed.rows} feedState={feedState} selectSymbol={selectSymbol} onResearch={(s,i)=>{selectSymbol(s);setIntervalValue(i);setTab("research")}}/>}
   {tab==="derivatives"&&<><DerivativesEvidence symbol={symbol}/><DepthPanel symbol={symbol}/></>}
   {tab==="portfolio"&&<><div className="ed-sectionhead"><div><h3>Portfolio & risk</h3><p>Manual account snapshot, not connected to Binance. Quantities are base-asset units, not margin or notional.</p></div></div><div className="ed-tools"><Field label="Account equity (USDT)" type="number" value={equity} onChange={setEquity}/><button onClick={()=>apply(()=>setEquitySnapshot(ledger,equity),"Equity snapshot updated")}>Save snapshot</button><small>As of {when(ledger.equityAt)} · {risk.equityStatus}</small></div>

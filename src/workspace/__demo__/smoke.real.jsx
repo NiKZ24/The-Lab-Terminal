@@ -118,6 +118,7 @@ order.forEach((id) => renderWS(id, loading, "wait"));
 actions.openEvidenceDesk();
 const deskHtml = dec(renderToStaticMarkup(React.createElement(DataCtx.Provider,{value:loading},React.createElement(WorkspaceGrid))));
 ok(deskHtml.includes("Decision workspace") && deskHtml.includes("Market scanner") && !deskHtml.includes("Unknown panel"),"Evidence Desk renders with no network or account");
+ok(deskHtml.includes("Top losers") && deskHtml.includes("Minimum 24h volume") && deskHtml.includes("Current ranked values") && deskHtml.includes("Ranking and quote values are withheld"),"Market scanner renders fresh-only ranking controls and unavailable state");
 actions.openEvidenceDesk();
 ok(terminal.getState().workspaces.order.filter(x=>x==="evidence-desk").length===1,"Evidence Desk opens without duplication");
 const stampHtml = dec(renderToStaticMarkup(<BuildStamp info={{stage:"preview",branch:"v4-evidence-desk",sha:"a".repeat(40)}} />));
