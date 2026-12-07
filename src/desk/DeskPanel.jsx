@@ -7,6 +7,7 @@ import { robustness } from "./research.js";
 import { ResearchEvidence, DerivativesEvidence, SignalScreen } from "./Intelligence.jsx";
 import ForwardPanel from "./ForwardPanel.jsx";
 import PortfolioHistory from "./PortfolioHistory.jsx";
+import AnalystPanel from "./AnalystPanel.jsx";
 import "./desk.css";
 const fmt=(v,d=2)=>v===null||v===undefined||!Number.isFinite(v)?"—":v.toLocaleString("en-US",{maximumFractionDigits:d});
 const usd=v=>v===null||v===undefined||!Number.isFinite(v)?"—":fmt(v)+" USDT";
@@ -35,8 +36,8 @@ function readLedger(key){
  try{const raw=window.localStorage.getItem(key);return {ledger:raw?validateLedger(JSON.parse(raw)):emptyLedger(),error:null}}
  catch(e){return {ledger:emptyLedger(),error:"Ledger could not be read. Writes disabled to avoid overwriting existing data. "+e.message}}
 }
-export default function DeskPanel(){const auth=useAuth();return <Desk key={auth?.user?.id||"ephemeral"} accountId={auth?.user?.id||null}/>;}
-function Desk({accountId}){
+export default function DeskPanel(){const auth=useAuth();return <Desk key={auth?.user?.id||"ephemeral"} accountId={auth?.user?.id||null} authorized={auth?.status==="ready"&&!!auth?.user?.id}/>;}
+function Desk({accountId,authorized}){
  const key=accountId?"thelab.evidence.v1."+accountId:null;
  const [initial]=useState(()=>readLedger(key));
  const [ledger,setLedger]=useState(initial.ledger),[storageError,setStorageError]=useState(initial.error);
@@ -79,11 +80,8 @@ function Desk({accountId}){
   }catch(e){if(!ctrl.signal.aborted)setJob({loading:false,error:e.message,result:null,key:k})}
  }
  const validJob=job.key===runKey?job:null;
+ const analystJob=useMemo(()=>validJob?.result?{...validJob,symbol,interval}:null,[validJob,symbol,interval]);
  const candidate=validJob?.result?candidateState(validJob.candles,isCurrent(quote)?quote:null,validJob.ms,now):null;
- async function copyBrief(){
-  try{await navigator.clipboard.writeText(JSON.stringify({brief,risk,ledger,source:"Manual local ledger; no account connection",research:validJob?.result?{symbol,interval,result:validJob.result,receivedAt:validJob.receivedAt}:null},null,2));setMessage("Evidence copied to clipboard. Contains private portfolio records; share only if intended.")}
-  catch(e){setFormError("Clipboard unavailable: "+e.message)}
- }
  const tabs=[["markets","Market scanner"],["signals","Signal intelligence"],["derivatives","Derivatives"],["portfolio","Portfolio & risk"],["research","Research lab"],["forward","Prospective research"],["journal","Journal"],["brief","Evidence brief"]];
  return <section className="ed">
   <div className="ed-head"><div><div className="ed-kicker">THE LAB / EVIDENCE DESK</div><h2>Decision workspace</h2><p>Binance USD-M perpetuals · Monitoring only · No order routes</p></div><div className="ed-headright"><span className={"ed-chip "+(feedState==="fresh"?"ed-up":"ed-down")}>{feedState==="fresh"?"FEED CURRENT":feed.loading?"CONNECTING":feedState.toUpperCase()}</span><small>Received {when(feed.receivedAt)}</small><button onClick={feed.reload} disabled={feed.loading}>Refresh</button></div></div>
@@ -112,6 +110,6 @@ function Desk({accountId}){
   <p className="ed-note">Source: Binance trade candles (up to 1,500). No incomplete candles, no future-bar entry, stop-first when both barriers hit. Starts each segment at simulated 10,000 USDT, caps notional at 1× equity, uses estimated adverse funding rather than historical cash flows. Drawdown is closed-trade only, not intrabar. Not portfolio-level, not a walk-forward or proof of edge. Benchmark uses a long price proxy and cash; three temporal blocks and a double-cost stress are diagnostics, not independent validation. No parameter search, delisting or survivorship correction yet.</p></>}
   {tab==="forward"&&<ForwardPanel accountId={accountId} symbol={symbol} quote={quote} feedState={feedState} now={now}/>}
   {tab==="journal"&&<><h3>Recorded trade journal</h3><p>Only manually confirmed full closes. No inferred fills. Realized funding must be entered for a complete net P&L.</p>{ledger.journal.length?<Table headers={["Symbol","Side","Closed","Entry","Exit","Gross P&L","Fees","Funding","Net P&L"]}>{ledger.journal.map(p=><tr key={p.id}><td>{p.symbol}</td><td>{p.side}</td><td>{when(p.closedAt)}</td><td>{fmt(p.entry,8)}</td><td>{fmt(p.exit,8)}</td><td>{usd(p.grossPnl)}</td><td>{usd(p.fees)}</td><td>{usd(p.funding)}</td><td className={tone(p.netPnl)}>{usd(p.netPnl)}</td></tr>)}</Table>:<State>No closed trades recorded.</State>}</>}
-  {tab==="brief"&&<><div className="ed-sectionhead"><div><h3>Evidence brief</h3><p>Deterministic rule checks, not an AI-generated recommendation. Copy to your analyst for discussion; no automatic sharing.</p></div><button onClick={copyBrief}>Copy private evidence</button></div><div className="ed-metrics"><Metric label="Open manual records" value={brief.openRecords}/><Metric label="Flagged issues" value={brief.issues.length}/><Metric label="Feed status" value={feedState}/></div>{brief.issues.length?brief.issues.map(x=><State key={x} kind="ed-warning">{x}</State>):<State>No issues detected by these limited checks; not a guarantee of safety.</State>}<p className="ed-note">AI Chief Analyst, authenticated exchange sync, historical funding, multi-asset correlation, server notifications and CoinGlass are not connected. No fake output or external AI call.</p></>}
+  {tab==="brief"&&<><div className="ed-sectionhead"><div><h3>Evidence brief</h3><p>Deterministic rule checks, not an AI-generated recommendation. Copy to your analyst for discussion; no automatic sharing.</p></div></div><div className="ed-metrics"><Metric label="Open manual records" value={brief.openRecords}/><Metric label="Flagged issues" value={brief.issues.length}/><Metric label="Feed status" value={feedState}/></div>{brief.issues.length?brief.issues.map(x=><State key={x} kind="ed-warning">{x}</State>):<State>No issues detected by these limited checks; not a guarantee of safety.</State>}<AnalystPanel authorized={authorized} ledger={ledger} quotes={feed.rows} feedState={feedState} receivedAt={feed.receivedAt} symbol={symbol} interval={interval} researchJob={analystJob} now={now}/><p className="ed-note">AI model endpoint, authenticated exchange sync, server notifications and CoinGlass are not connected. No external AI call.</p></>}
  </section>
 }

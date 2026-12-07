@@ -4,3 +4,5 @@
 .ed-table small{max-width:300px;white-space:normal;overflow-wrap:anywhere;text-align:inherit}.ed-form>.ed-field input{width:100%}.ed-tablewrap:focus-within{outline:1px solid var(--line3)}
 
 .ed-riskconsent{display:flex;gap:10px;align-items:flex-start;font-size:12px;line-height:1.5}.ed-riskconsent input{width:auto;flex:none;margin-top:3px}
+
+.ed-packet{width:100%;box-sizing:border-box;resize:vertical;min-height:160px;font:12px/1.5 monospace;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}
