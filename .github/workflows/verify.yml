@@ -19,3 +19,15 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:render
+
+  public-feed-probe:
+    name: Public Binance probe (live, separate from fixture tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run probe:public
