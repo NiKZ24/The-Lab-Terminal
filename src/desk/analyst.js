@@ -1,5 +1,6 @@
 import {ageStatus,positive} from "./engine.js";
 import {deskRisk,validateLedger} from "./state.js";
+import {replyInstructions} from "./analystReply.js";
 export const PACKET_TTL=120000;
 export const MAX_PACKET_BYTES=24000;
 const valid=/^[A-Z0-9]{2,30}USDT$/;
@@ -29,7 +30,7 @@ export function makeAnalystPacket({authorized,portfolioConsent=false,researchCon
   if(!Number.isFinite(r.to)||r.to>=now||!Number.isFinite(r.from)||r.from>=r.to||!r.holdout||!r.robustness)throw Error("Invalid historical research");
   evidence.push({id:"R1",kind:"historical simulation only",source:"THE LAB fixed breakout/SMA50/ATR14 v1 on Binance trade candles",symbol,interval,from:time(r.from),to:time(r.to),cutAt:time(r.cutTime),sampleBars:num(r.n),holdout:segment(r.holdout),assumptions:fields(r.holdout.assumptions,["feeBps","slipBps","fundingBps","riskPct","intervalMs"]),doubleCostReturnPct:num(r.robustness.stressedNetPct),benchmarkReturnPct:num(r.robustness.benchmark?.netPct),profitableBlocks:num(r.robustness.positiveBlocks),gate:r.robustness.gate==="FORWARD TEST REQUIRED"?"FORWARD TEST REQUIRED":"RESEARCH GATE NOT MET",limitations:"Historical holdout, estimated funding, closed-trade drawdown, no independent prospective proof. Repeated selection can overfit."});
  }
- const packet={schema:"the-lab-analyst-packet/v1",capturedAt:time(now),copyExpiresAt:time(now+PACKET_TTL),scope:{privatePositions:portfolioConsent===true,historicalResearch:researchConsent===true},instructions,evidence,missing:["No private exchange account sync","No live macro, fundamentals, on-chain or cross-exchange liquidation evidence in this packet","No automated model output or order execution"]};
+ const packet={schema:"the-lab-analyst-packet/v1",snapshotId:globalThis.crypto.randomUUID(),responseInstructions:replyInstructions,capturedAt:time(now),copyExpiresAt:time(now+PACKET_TTL),scope:{privatePositions:portfolioConsent===true,historicalResearch:researchConsent===true},instructions,evidence,missing:["No private exchange account sync","No live macro, fundamentals, on-chain or cross-exchange liquidation evidence in this packet","No automated model output or order execution"]};
  const text=JSON.stringify(packet,null,2);
  if(new TextEncoder().encode(text).length>MAX_PACKET_BYTES)throw Error("Packet exceeds size limit; narrow the scope");
  return {text,expiresAt:now+PACKET_TTL};
