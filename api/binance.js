@@ -1,13 +1,22 @@
 // Read-only public Binance USD-M endpoints. No API key, account or order route.
 import {trialHistoryPath} from '../src/desk/window.js';
+import {createProviderBackoff,restrictedStatus} from '../src/desk/provider-backoff.js';
 const BASE = 'https://fapi.binance.com';
 const SYMBOL = /^[A-Z0-9]{2,30}USDT$/;
+export function createHandler(clock=Date.now) {
+const backoff=createProviderBackoff(clock);
 async function upstream(path) {
+  backoff.assertOpen();
   const r = await fetch(BASE + path, { signal: AbortSignal.timeout(12000) });
-  if (!r.ok) { const e = new Error('Binance upstream HTTP ' + r.status); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error('Binance upstream HTTP ' + r.status); e.status = r.status;
+    if(restrictedStatus(r.status)){
+      const state=backoff.record(r.status,r.headers?.get('Retry-After'));
+      Object.assign(e,state);
+    }
+    throw e; }
   return r.json();
 }
-export default async function handler(req, res) {
+return async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({error:'Read-only endpoint'});
   const {mode,symbol,interval,from,to,limit} = req.query || {};
   let trialPath;
@@ -36,7 +45,14 @@ export default async function handler(req, res) {
   } catch(e) {
     res.setHeader('Cache-Control','no-store');
     // Preserve access/rate-limit restrictions; do not route around them.
-    const status=[403,418,429,451].includes(e.status)?e.status:502;
+    const status=restrictedStatus(e.status)?e.status:502;
+    if(restrictedStatus(status)){
+      const state=backoff.current();
+      if(state)res.setHeader('Retry-After',String(state.retryAfter));
+    }
     return res.status(status).json({error:e.message});
   }
 }
+
+}
+export default createHandler();

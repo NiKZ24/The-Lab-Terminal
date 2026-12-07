@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {trialHistoryPath,TRIAL_HISTORY_BARS,TRIAL_INTERVALS} from "../src/desk/window.js";
 import {registerTrial,trialHistoryQuery,evaluateTrial,FORWARD_BARS,WARMUP_BARS} from "../src/desk/forward.js";
-import handler from "../api/binance.js";
+import handler,{createHandler} from "../api/binance.js";
 const now=1800000000000,quote={symbol:"BTCUSDT",mark:100,markTime:now};
 const t=registerTrial({symbol:quote.symbol,interval:"4h",quote},now);
 const q=trialHistoryQuery(t,t.end),ms=TRIAL_INTERVALS[t.interval];
@@ -19,6 +19,6 @@ const request=trialHistoryQuery(old,old.end);
 try{
  await check("relay sends only bounded read-only request",async()=>{let called=0;globalThis.fetch=async(url)=>{called++;assert.equal(url,"https://fapi.binance.com"+trialHistoryPath(request));return {ok:true,json:async()=>[]}};const r=res();await handler({method:"GET",query:request},r);assert.equal(called,1);assert.equal(r.code,200);assert.equal(r.body.source,"Binance USD-M REST");assert.deepEqual(r.body.data,[])});
  await check("invalid request or POST does not call provider",async()=>{globalThis.fetch=async()=>{throw Error("Unexpected fetch")};const a=res(),b=res();await handler({method:"GET",query:{...request,to:"1"}},a);await handler({method:"POST",query:request},b);assert.equal(a.code,400);assert.equal(b.code,405);assert.equal(a.headers["Cache-Control"],"no-store")});
- await check("provider access and rate limits preserved without fallback",async()=>{for(const status of [403,418,429,451,500]){let count=0;globalThis.fetch=async()=>{count++;return {ok:false,status}};const r=res();await handler({method:"GET",query:request},r);assert.equal(r.code,status===500?502:status);assert.equal(count,1);assert.equal(r.headers["Cache-Control"],"no-store")}});
+ await check("provider access and rate limits preserved without fallback",async()=>{for(const status of [403,418,429,451,500]){let count=0;globalThis.fetch=async()=>{count++;return {ok:false,status}};const r=res();await createHandler()({method:"GET",query:request},r);assert.equal(r.code,status===500?502:status);assert.equal(count,1);assert.equal(r.headers["Cache-Control"],"no-store")}});
 }finally{globalThis.fetch=original}
 console.log(count+" frozen-history checks passed");

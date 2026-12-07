@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import handler from "../api/binance.js";
+import handler,{createHandler} from "../api/binance.js";
 import {inspectCandles,inspectDepth} from "./public-feed-validation.js";
 const original=globalThis.fetch;
 function res(){return {code:null,headers:{},body:null,status(n){this.code=n;return this},setHeader(k,v){this.headers[k]=v},json(b){this.body=b;return this}}}
-async function request(query,method="GET"){const r=res();await handler({method,query},r);return r}
+async function request(query,method="GET",handle=handler){const r=res();await handle({method,query},r);return r}
 try{
  let urls=[];
  globalThis.fetch=async url=>{urls.push(url);return {ok:true,json:async()=>({fixture:true})}};
@@ -21,7 +21,7 @@ try{
  assert.equal(urls.length,count);
  for(const status of [403,418,429,451,500]){
   let calls=0;globalThis.fetch=async()=>{calls++;return {ok:false,status}};
-  const r=await request({mode:"depth",symbol:"BTCUSDT"});
+  const r=await request({mode:"depth",symbol:"BTCUSDT"},"GET",createHandler());
   assert.equal(r.code,status===500?502:status);assert.equal(calls,1);assert.equal(r.headers["Cache-Control"],"no-store");
  }
 }finally{globalThis.fetch=original}
