@@ -1,3 +1,4 @@
+import {latestClosedBar} from "./signal-freshness.js";
 import { number, positive, positionInput, closeRecord, ageStatus, setupAt, riskSummary } from "./engine.js";
 export const emptyLedger=()=>({version:1,positions:[],journal:[],equity:null,equityAt:null});
 export function validateLedger(raw){
@@ -91,7 +92,7 @@ export function deskRisk(ledger,quotes,now=Date.now()){
 }
 export function candidateState(rows,quote,intervalMs,now=Date.now()){
   if(!Array.isArray(rows)||rows.length<50||!quote||positive(quote.mark)===null||ageStatus(quote.markTime,now)!=="fresh")return {state:"DATA UNAVAILABLE",setup:null};
-  const latest=rows[rows.length-1];if(latest.end>=now||now-latest.end>intervalMs+120000)return {state:"STALE CANDLES",setup:null};
+  const latest=rows[rows.length-1];if(!latestClosedBar(latest.end,intervalMs,now))return {state:"STALE CANDLES",setup:null};
   const setup=setupAt(rows,rows.length-1);
   return {state:setup?"UNVALIDATED SETUP":"NO SETUP",setup};
 }

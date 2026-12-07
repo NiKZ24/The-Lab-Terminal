@@ -15,5 +15,6 @@ test("reject malformed funding",()=>assert.throws(()=>recordClose(ledger,"p1",12
 test("fresh equity ratios and stale equity blocked",()=>{assert.equal(deskRisk(ledger,[q],now).grossLeverage,2.2);const later=now+86400001;assert.equal(deskRisk(ledger,[{...q,markTime:later}],later).grossLeverage,null)});
 test("null mark classified missing even with fresh timestamp",()=>{const r=riskSummary(ledger.positions,[{...q,mark:null}],100,now);assert.equal(r.rows[0].status,"missing");assert.equal(r.partial,true)});
 test("candidate never labels missing or stale market as actionable",()=>{assert.equal(candidateState([],q,14400000,now).state,"DATA UNAVAILABLE");const rows=Array.from({length:50},(_,i)=>({end:now-2*14400000-(49-i)*14400000}));assert.equal(candidateState(rows,q,14400000,now).state,"STALE CANDLES")});
+test("single missing latest closed bar blocks setup",()=>{const ms=14400000,end=Math.floor(now/ms)*ms-1;const rows=Array.from({length:50},(_,i)=>({end:end-ms-(49-i)*ms}));assert.equal(candidateState(rows,q,ms,now).state,"STALE CANDLES")});
 test("brief flags missing stops and no feed",()=>{const l=savePosition(emptyLedger(),{...p,stop:null},"p",now);const r=deskRisk(l,[],now);assert.ok(evidenceBrief(l,r,0,"unavailable",now).issues.length>=4)});
 console.log(n+" checks passed");

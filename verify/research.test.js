@@ -11,6 +11,7 @@ check("temporal blocks cover contiguous holdout",()=>{const r=robustness(data);a
 check("double cost never improves same trade R on fixture",()=>{const r=robustness(data);assert.ok(r.stressedExpectancyR<=r.descriptiveMeanR)});
 check("flat market does not produce a passed gate",()=>assert.equal(robustness(bars(600,0)).gate,"RESEARCH GATE NOT MET"));
 check("stale quote blocks candidate",()=>assert.equal(scanCandidate(data,{mark:100,markTime:now-120001},ms,now).state,"DATA UNAVAILABLE"));
+check("immediately previous bar rejected at new boundary",()=>assert.equal(scanCandidate(data.slice(0,-1),{mark:100,markTime:now},ms,now).state,"STALE CANDLES"));
 check("stale bars block candidate",()=>assert.equal(scanCandidate(data.slice(0,-3),{mark:100,markTime:now},ms,now).state,"STALE CANDLES"));
 check("candidate never claims validated signal",()=>{const r=scanCandidate(data,{mark:data.at(-1).close,markTime:now},ms,now);assert.ok(["NO SETUP","RESEARCH CANDIDATE","RESEARCH GATE NOT MET"].includes(r.state))});
 check("OI units not confused with USD value",()=>{const oi=[{timestamp:now-86400000,sumOpenInterest:"100",sumOpenInterestValue:"10000"},{timestamp:now,sumOpenInterest:"120",sumOpenInterestValue:"24000"}];const r=derivativeSnapshot(oi,[{fundingTime:now,fundingRate:"-0.0002"}],now);assert.ok(Math.abs(r.oiChange24hPct-20)<1e-8);assert.ok(Math.abs(r.oiNotionalChange24hPct-140)<1e-8);assert.equal(r.lastSettledFunding,-0.0002)});

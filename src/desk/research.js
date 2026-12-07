@@ -1,3 +1,4 @@
+import {latestClosedBar} from "./signal-freshness.js";
 import { number,positive,ageStatus,simulateSegment,setupAt } from "./engine.js";
 const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
 const sum=a=>a.reduce((s,x)=>s+x,0);
@@ -39,9 +40,9 @@ export function robustness(rows,opts={}){
 }
 export function scanCandidate(rows,quote,intervalMs,now=Date.now(),opts={}){
  if(!quote||positive(quote.mark)===null||ageStatus(quote.markTime,now)!=="fresh"||!Array.isArray(rows)||rows.length<180)return {state:"DATA UNAVAILABLE",side:null};
- const last=rows[rows.length-1];if(last.end>=now||now-last.end>intervalMs+120000)return {state:"STALE CANDLES",side:null};
+ const last=rows[rows.length-1];if(!latestClosedBar(last.end,intervalMs,now))return {state:"STALE CANDLES",side:null};
  const s=setupAt(rows,rows.length-1);
- if(!s)return {state:"NO SETUP",side:null,signalTime:last.end};
+ if(!s)return {state:"NO SETUP",side:null,signalTime:last.end,markTime:quote.markTime};
  const r=robustness(rows,{...opts,intervalMs});
  return {state:r.gate==="FORWARD TEST REQUIRED"?"RESEARCH CANDIDATE":"RESEARCH GATE NOT MET",side:s.side,signalTime:s.time,signalClose:s.close,atr:s.atr,mark:quote.mark,markTime:quote.markTime,holdoutTrades:r.tradeCount,holdoutNetPct:r.baseNetPct,doubleCostNetPct:r.stressedNetPct,positiveBlocks:r.positiveBlocks,reasons:r.reasons};
 }
