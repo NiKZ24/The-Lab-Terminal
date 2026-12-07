@@ -129,3 +129,6 @@ The Evidence Desk includes a manual, rate-bounded research scan and a Binance de
 
 ### V4.2 prospective research
 Register a 180-bar future window in the Evidence Desk before the first scored bar. The locked strategy/costs are evaluated only when the full window has closed, using complete Binance candles and a preceding warmup. Local manual research record only: no backdated registration via normal UI, no actual orders, no server-backed tamper proof or proven edge.
+
+### V4.3 historical portfolio risk
+Portfolio & risk can replay 90 aligned closed daily Binance mark returns across up to 12 recorded contracts after explicit consent to public symbol requests. The snapshot shows signed exposure, correlation and observed tail scenarios; all private position arithmetic stays in the browser. Not a liquidation or probability model.

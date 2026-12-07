@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import {DAY,SAMPLE,dailyReturns,riskExposure,portfolioHistory} from "../src/desk/portfolioRisk.js";
+const boundary=20000*DAY,now=boundary+3600000;
+const raw=Array.from({length:92},(_,i)=>{const t=boundary-(91-i)*DAY;return [t,0,0,0,100+i+(i%2)*3,0,t+DAY-1]});
+const hist=new Map([["BTCUSDT",raw],["ETHUSDT",raw]]);
+const pos=(symbol,side,notional)=>({symbol,side,notional,status:"fresh",markTime:now});
+const pair=riskExposure([pos("BTCUSDT","LONG",1000),pos("ETHUSDT","SHORT",1000)],now);
+let n=0;function check(name,fn){fn();n++;console.log("PASS "+name)}
+check("exact 90 returns, no current open candle",()=>{const r=dailyReturns(raw,now);assert.equal(r.length,SAMPLE);assert.equal(r.at(-1).time,boundary-1)});
+check("current open candle has no influence",()=>{const x=raw.map(r=>r.slice());x.at(-1)[4]=1000000;assert.deepEqual(dailyReturns(x,now),dailyReturns(raw,now))});
+check("missing closed day fails rather than forward fills",()=>assert.throws(()=>dailyReturns(raw.filter((_,i)=>i!==45),now),/Incomplete/));
+check("duplicate closed day fails",()=>assert.throws(()=>dailyReturns([...raw,raw[3]],now),/Duplicate/));
+check("missing latest closed day fails",()=>assert.throws(()=>dailyReturns(raw.slice(0,-2),now),/Incomplete/));
+check("off-grid close time rejected",()=>{const x=raw.map(r=>r.slice());x[0][6]++;assert.throws(()=>dailyReturns(x,now),/Invalid/)});
+check("same history perfectly correlated and equal hedge cancels P&L",()=>{const r=portfolioHistory(pair,hist,now,1000);assert.equal(r.correlation[0][1],1);assert.equal(r.sd,0);assert.equal(r.tailMean,0)});
+check("short direction reverses each scenario",()=>{const a=portfolioHistory(riskExposure([pos("BTCUSDT","LONG",1000)],now),hist,now),b=portfolioHistory(riskExposure([pos("BTCUSDT","SHORT",1000)],now),hist,now);a.scenarios.forEach((v,i)=>assert.equal(v.pnl,-b.scenarios[i].pnl));assert.equal(a.tailN,5)});
+check("same-symbol hedge keeps gross and zero net",()=>{const a=riskExposure([pos("BTCUSDT","LONG",1000),pos("BTCUSDT","SHORT",1000)],now);assert.deepEqual(a,[{symbol:"BTCUSDT",gross:2000,net:0}])});
+check("missing history invalidates whole result",()=>assert.throws(()=>portfolioHistory(pair,new Map([["BTCUSDT",raw]]),now),/Invalid history/));
+check("stale mark blocks entire exposure",()=>assert.throws(()=>riskExposure([pos("BTCUSDT","LONG",100),{...pos("ETHUSDT","LONG",100),markTime:now-120001}],now),/Missing/));
+check("over-limit universe rejected",()=>assert.throws(()=>riskExposure(Array.from({length:13},(_,i)=>pos("A"+i+"USDT","LONG",100)),now),/Maximum/));
+check("constant price correlation undefined not fabricated",()=>{const h=new Map([["BTCUSDT",raw.map(r=>{const v=r.slice();v[4]=100;return v})]]);const r=portfolioHistory([pair[0]],h,now);assert.equal(r.correlation[0][0],null)});
+check("tail mean matches sorted five P&L values and absent equity stays null",()=>{const r=portfolioHistory([pair[0]],hist,now);const s=r.scenarios.map(x=>x.pnl).sort((a,b)=>a-b);assert.equal(r.tailMean,s.slice(0,5).reduce((a,b)=>a+b,0)/5);assert.equal(r.tailMeanEquityPct,null)});
+console.log(n+" portfolio risk checks passed");
