@@ -1,0 +1,29 @@
+// Read-only public Binance USD-M endpoints. No API key, account or order route.
+const BASE = 'https://fapi.binance.com';
+const SYMBOL = /^[A-Z0-9]{2,30}USDT$/;
+async function upstream(path) {
+  const r = await fetch(BASE + path, { signal: AbortSignal.timeout(12000) });
+  if (!r.ok) { const e = new Error('Binance upstream HTTP ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+export default async function handler(req, res) {
+  if (req.method !== 'GET') return res.status(405).json({error:'Read-only endpoint'});
+  const {mode,symbol,interval} = req.query || {};
+  if (mode !== 'markets' && (!SYMBOL.test(String(symbol)) || !['candles','interest'].includes(mode))) return res.status(400).json({error:'Invalid public query'});
+  if(mode==='candles' && !['4h','1d'].includes(interval)) return res.status(400).json({error:'Unsupported interval'});
+  try {
+    let data;
+    if(mode==='markets') {
+      const [info,tickers,marks]=await Promise.all([upstream('/fapi/v1/exchangeInfo'),upstream('/fapi/v1/ticker/24hr'),upstream('/fapi/v1/premiumIndex')]);
+      data={info,tickers,marks};
+    } else if(mode==='candles') data=await upstream('/fapi/v1/klines?symbol='+symbol+'&interval='+interval+'&limit=1500');
+    else data=await upstream('/fapi/v1/openInterest?symbol='+symbol);
+    res.setHeader('Cache-Control','public, s-maxage=20, stale-while-revalidate=20');
+    return res.status(200).json({source:'Binance USD-M REST',receivedAt:Date.now(),data});
+  } catch(e) {
+    res.setHeader('Cache-Control','no-store');
+    // Preserve access/rate-limit restrictions; do not route around them.
+    const status=[403,418,429,451].includes(e.status)?e.status:502;
+    return res.status(status).json({error:e.message});
+  }
+}

@@ -1,0 +1,23 @@
+
+import assert from 'node:assert/strict';
+import {number,ageStatus,normalizeMarkets,parseCandles,setupAt,simulateSegment,research,positionInput,riskSummary,closeRecord} from '../src/desk/engine.js';
+let count=0;const check=(name,f)=>{f();console.log('PASS '+name);count++};
+const now=1700000000000, interval=14400000;
+const rows=Array.from({length:240},(_,i)=>{const t=now-(241-i)*interval;const c=100+i*.4;return {time:t,open:c-.3,high:c+.1,low:c-.5,close:c,end:t+interval-1,volume:10}});
+const raw=rows.map(x=>[x.time,x.open,x.high,x.low,x.close,x.volume,x.end]);
+const pos=positionInput({symbol:'BTCUSDT',side:'LONG',qty:2,entry:100,leverage:5,stop:90,target:140});
+check('null not converted to zero',()=>assert.equal(number(''),null));
+check('staleness and future timestamps',()=>{assert.equal(ageStatus(now-1000,now),'fresh');assert.equal(ageStatus(now-121000,now),'stale');assert.equal(ageStatus(now+31000,now),'missing')});
+check('exchange filtering and mark source',()=>{const result=normalizeMarkets({symbols:[{symbol:'BTCUSDT',baseAsset:'BTC',status:'TRADING',contractType:'PERPETUAL',quoteAsset:'USDT',marginAsset:'USDT'},{symbol:'XUSD',status:'TRADING',contractType:'PERPETUAL',quoteAsset:'USD'}]},[{symbol:'BTCUSDT',quoteVolume:'5000'}],[{symbol:'BTCUSDT',markPrice:'120',time:now}],now);assert.equal(result.length,1);assert.equal(result[0].mark,120);assert.equal(result[0].funding,null)});
+check('parse and exclude unfinished candle',()=>assert.equal(parseCandles([...raw,[now,100,101,99,100,10,now+interval-1]],interval,now).length,240));
+check('reject gaps and duplicates',()=>{assert.throws(()=>parseCandles(raw.filter((_,i)=>i!==70),interval,now));assert.throws(()=>parseCandles([...raw,raw[0]],interval,now))});
+check('reject malformed closed candles',()=>assert.throws(()=>parseCandles([[now-interval,100,90,95,100,1,now-1]],interval,now)));
+check('next-bar fills only',()=>{const t=simulateSegment(rows,50,150).trades;assert.ok(t.length);assert.ok(t.every(x=>x.entryTime>x.signalTime&&x.exitTime>=x.entryTime))});
+check('conservative stop-first ambiguous bar',()=>{const a=rows.map(x=>({...x}));a[50].low=1;a[50].high=10000;const t=simulateSegment(a,50,100).trades[0];assert.ok(t.reason.startsWith('stop-first'));assert.ok(t.pnl<0)});
+check('cost reduces result and holdout no overlap',()=>{const a=simulateSegment(rows,50,150,{feeBps:0,slipBps:0,fundingBps:0});const b=simulateSegment(rows,50,150,{feeBps:10,slipBps:0,fundingBps:2});assert.ok(b.netPct<a.netPct);const r=research(rows);assert.ok(r.development.trades.every(t=>t.exitTime<r.cutTime));assert.ok(r.holdout.trades.every(t=>t.entryTime>=r.cutTime));assert.equal(r.assessment,'INSUFFICIENT SAMPLE')});
+check('reject invalid simulation inputs',()=>assert.throws(()=>simulateSegment(rows,50,150,{feeBps:-1})));
+check('long/short sizing and stop risk',()=>{const q=[{symbol:'BTCUSDT',mark:110,markTime:now}];const a=riskSummary([pos],q,100,now);assert.equal(a.gross,220);assert.equal(a.pnl,20);assert.equal(a.knownStopRisk,40);assert.equal(a.grossLeverage,2.2);const b=riskSummary([{...pos,side:'SHORT',stop:120}],q,100,now);assert.equal(b.pnl,-20);assert.equal(b.knownStopRisk,20);assert.equal(b.net,-220)});
+check('stale marks not counted as live',()=>{const r=riskSummary([pos],[{symbol:'BTCUSDT',mark:110,markTime:now-121000}],100,now);assert.equal(r.missingMarks,1);assert.equal(r.grossLeverage,null);assert.equal(r.stopRiskPct,null)});
+check('missing stop and crossed stop unknown, not zero risk',()=>{const q=[{symbol:'BTCUSDT',mark:80,markTime:now}];const a=riskSummary([pos],q,100,now);assert.equal(a.crossed,1);assert.equal(a.stopRiskPct,null);const b=riskSummary([{...pos,stop:null}],q,100,now);assert.equal(b.missingStops,1);assert.equal(b.unknownStopRisk,1)});
+check('validate manual quantities and journal actual close',()=>{assert.throws(()=>positionInput({...pos,qty:0}));assert.equal(closeRecord(pos,120,3,now).netBeforeFunding,37)});
+console.log(count+' assertions passed');
