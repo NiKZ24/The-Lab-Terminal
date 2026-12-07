@@ -78,3 +78,26 @@ export function recordTrialResult(book,trial,rows,now=Date.now()){
  const next=evaluateTrial(registered,rows,now);
  return validateBook({version:1,trials:b.trials.map(x=>x.id===next.id?next:x)});
 }
+
+// Descriptive coverage over the validated local trial book, not a performance gate.
+export function trialCoverage(trials,now){
+ if(!Array.isArray(trials)||!Number.isSafeInteger(now)||now<=0)return null;
+ return ["4h","1d"].map(interval=>{
+  const group=trials.filter(t=>t.interval===interval);
+  const counts={interval,registered:group.length,awaiting:0,running:0,due:0,scored:0,positive:0,negative:0,flat:0,noTrades:0,trades:0,clockConflict:0};
+  for(const t of group){
+   if(t.registeredAt>now||(t.result&&t.result.evaluatedAt>now)){counts.clockConflict++;continue}
+   if(t.result){
+    counts.scored++;counts.trades+=t.result.trades;
+    if(t.result.trades===0)counts.noTrades++;
+    else if(t.result.netPct>0)counts.positive++;
+    else if(t.result.netPct<0)counts.negative++;
+    else counts.flat++;
+   }else if(now<t.start)counts.awaiting++;
+   else if(now<t.end)counts.running++;
+   else counts.due++;
+  }
+  const matured=counts.scored+counts.due;
+  return {...counts,matured,coveragePct:matured?100*counts.scored/matured:null};
+ });
+}

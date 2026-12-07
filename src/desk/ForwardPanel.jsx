@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {ageStatus,parseCandles,positive} from "./engine.js";
 import {binanceQuery} from "./client.js";
-import {registerTrial,appendTrial,recordTrialResult,validateBook,trialHistoryQuery,FORWARD_BARS,INTERVALS,MAX_TRIALS} from "./forward.js";
+import {registerTrial,appendTrial,recordTrialResult,validateBook,trialHistoryQuery,trialCoverage,FORWARD_BARS,INTERVALS,MAX_TRIALS} from "./forward.js";
 const utc=t=>new Date(t).toISOString().replace("T"," ").slice(0,16)+" UTC";
 const fmt=(x,suffix="")=>Number.isFinite(x)?x.toLocaleString("en-US",{maximumFractionDigits:2})+suffix:"—";
 const empty=()=>({version:1,trials:[]});
@@ -18,6 +18,7 @@ export default function ForwardPanel({accountId,symbol,quote,feedState,now}){
  const ctrl=useRef(null);
  useEffect(()=>{const sync=e=>{if(e.key===key)setState(initial(key))};window.addEventListener("storage",sync);return()=>{window.removeEventListener("storage",sync);ctrl.current?.abort()}},[key]);
  const trials=state.book.trials;
+ const coverage=state.error?null:trialCoverage(trials,now);
  const current=feedState==="fresh"&&quote?.symbol===symbol&&ageStatus(quote.markTime,now)==="fresh"&&positive(quote.mark)!==null;
  const active=trials.some(t=>t.symbol===symbol&&t.interval===interval&&!t.result);
  function write(change){
@@ -52,8 +53,13 @@ export default function ForwardPanel({accountId,symbol,quote,feedState,now}){
  {!current&&<div className="ed-state ed-warning">A current matching quote is required to register.</div>}{active&&<div className="ed-state">An unevaluated trial already exists for this symbol and timeframe.</div>}{!key&&<div className="ed-state ed-warning">Sign in to save trial records.</div>}
  </div>
  {state.error&&<div className="ed-state ed-warning" role="alert">{state.error}</div>}{error&&<div className="ed-state ed-warning" role="alert">{error}</div>}{message&&<div className="ed-state" role="status">{message}</div>}
+ <div className="ed-sectionhead"><div><h3>Evaluation coverage</h3><p>All locally registered trials, separated by timeframe. Unscored completed windows remain visible in the denominator.</p></div></div>
+ {coverage?<div className="ed-tablewrap"><table className="ed-table"><thead><tr><th>Timeframe</th><th>Registered</th><th>Not started / open</th><th>Due / scored</th><th>Coverage of ended windows</th><th>Positive / negative / flat / no trades</th><th>Simulated closed trades</th><th>Clock conflicts</th></tr></thead><tbody>{coverage.map(x=><tr key={x.interval}><td>{x.interval}</td><td>{x.registered}</td><td>{x.awaiting} / {x.running}</td><td>{x.due} / {x.scored}</td><td>{fmt(x.coveragePct,"%")}</td><td>{x.positive} / {x.negative} / {x.flat} / {x.noTrades}</td><td>{x.trades}</td><td>{x.clockConflict}</td></tr>)}</tbody></table></div>:<div className="ed-state ed-warning">Coverage unavailable: check storage and device clock.</div>}
+ {coverage?.some(x=>x.due>0)&&<div className="ed-state ed-warning" role="status">Ended windows still need evaluation. Scored results alone may overstate performance.</div>}
+ {coverage?.some(x=>x.clockConflict>0)&&<div className="ed-state ed-warning">Future-dated registrations or results excluded from coverage; check device clock and local records.</div>}
+ <p className="ed-note">Coverage = scored / (scored + ended unscored), excluding clock conflicts. Positive, negative and flat refer to trial net return, not individual trade win rate; zero-trade windows are separate. Closed trade counts are descriptive, not independent samples. No pooled returns or proof of edge.</p>
  <h3>Registered trials · {trials.length}/{MAX_TRIALS}</h3>
  {trials.length===0?<div className="ed-state">No trials registered. No results or sample trades are invented.</div>:<div className="ed-tablewrap"><table className="ed-table"><thead><tr><th>Trial</th><th>Frozen window</th><th>State</th><th>Trades</th><th>Net return</th><th>Expectancy R</th><th>Closed-trade DD</th><th>Action</th></tr></thead><tbody>{[...trials].reverse().map(t=>{const r=t.result,elapsed=Math.max(0,Math.min(FORWARD_BARS,Math.floor((now-t.start)/INTERVALS[t.interval])));return <tr key={t.id}><td>{t.symbol} · {t.interval}<small>Registered {utc(t.registeredAt)}</small></td><td>{utc(t.start)}<small>to {utc(t.end)} (exclusive)</small></td><td>{r?"SIMULATED RESULT":now<t.start?"AWAITING START":now<t.end?"WINDOW OPEN":"READY TO EVALUATE"}<small>{r?"Scored "+utc(r.evaluatedAt):elapsed+"/"+FORWARD_BARS+" bars elapsed (clock only)"}</small></td><td>{r?.trades??"—"}</td><td>{fmt(r?.netPct,"%")}</td><td>{fmt(r?.expectancyR)}</td><td>{fmt(r?.drawdownPct,"%")}</td><td>{r?"Recorded":<button disabled={now<t.end||!!busy||!!state.error||!key} onClick={()=>evaluate(t)}>{busy===t.id?"Fetching…":"Evaluate"}</button>}</td></tr>})}</tbody></table></div>}
- <p className="ed-note">Manual evaluation only, no background polling or alerts. Uses the latest Binance trade-candle history (up to 1,500 bars); missing required bars block evaluation. Results use a frozen horizon with the final nine bars reserved for completing entries, conservative stop-first fills, estimated funding and closed-trade drawdown. Overlapping trial windows for one symbol/timeframe are blocked. Different symbols can be correlated; results are not pooled as independent evidence. Local account-scoped records use the device clock and are editable outside the app; not tamper-proof, server-audited or cloud-synced. Use one browser tab. No validated edge or profitability claim.</p>
+ <p className="ed-note">Manual evaluation only, no background polling or alerts. Uses the exact frozen Binance trade-candle window plus warmup; missing required bars block evaluation. Results use a frozen horizon with the final nine bars reserved for completing entries, conservative stop-first fills, estimated funding and closed-trade drawdown. Overlapping trial windows for one symbol/timeframe are blocked. Different symbols can be correlated; results are not pooled as independent evidence. Local account-scoped records use the device clock and are editable outside the app; not tamper-proof, server-audited or cloud-synced. Use one browser tab. No validated edge or profitability claim.</p>
  </>
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {registerTrial,validateTrial,validateBook,appendTrial,evaluateTrial,recordTrialResult,INTERVALS,FORWARD_BARS,WARMUP_BARS,FORWARD_COSTS} from "../src/desk/forward.js";
+import {trialCoverage,registerTrial,validateTrial,validateBook,appendTrial,evaluateTrial,recordTrialResult,INTERVALS,FORWARD_BARS,WARMUP_BARS,FORWARD_COSTS} from "../src/desk/forward.js";
 import {simulateSegment} from "../src/desk/engine.js";
 const ms=INTERVALS["4h"],now=1800000000000,quote={symbol:"BTCUSDT",mark:100,markTime:now};
 const trial=registerTrial({symbol:"BTCUSDT",interval:"4h",quote},now);
@@ -21,3 +21,20 @@ check("overlapping windows rejected even if result is recorded",()=>{const done=
 check("result cannot be overwritten or predated",()=>{const done=recordTrialResult(appendTrial(empty,trial),trial,bars,trial.end);assert.throws(()=>recordTrialResult(done,trial,bars,trial.end));assert.throws(()=>validateTrial({...done.trials[0],result:{...done.trials[0].result,evaluatedAt:trial.end-1}}))});
 check("local record validation and zero trades",()=>{const flat=bars.map(b=>({...b,open:100,high:101,low:99,close:100}));const done=evaluateTrial(trial,flat,trial.end);assert.equal(done.result.trades,0);assert.equal(done.result.expectancyR,null);assert.equal(done.result.netPct,0);assert.deepEqual(validateBook(JSON.parse(JSON.stringify({version:1,trials:[done]}))).trials[0],done)});
 console.log(n+" forward research checks passed");
+
+function coverageChecks(summary,check){
+ const now=1800000000000;
+ const t=(interval,start,end,result=null,registeredAt=now-100)=>({interval,start,end,result,registeredAt});
+ const scored=(trades,netPct,evaluatedAt=now)=>({trades,netPct,evaluatedAt});
+ const list=[t("4h",now-90,now-1,scored(3,2)),t("4h",now-90,now-1,scored(2,-1)),t("4h",now-90,now-1,scored(1,0)),t("4h",now-90,now-1,scored(0,0)),t("4h",now-90,now),t("4h",now,now+50),t("4h",now+1,now+50),t("4h",now-90,now-1,scored(5,7,now+1)),t("1d",now-90,now-1),t("1d",now+20,now+50,null,now+1)];
+ const before=JSON.stringify(list),[h,d]=summary(list,now);
+ check(h.registered===8&&h.scored===4&&h.due===1&&h.matured===5&&h.coveragePct===80,"matured denominator includes unevaluated trials");
+ check(h.positive===1&&h.negative===1&&h.flat===1&&h.noTrades===1&&h.trades===6,"no-trade, flat, loss and gain separate");
+ check(h.awaiting===1&&h.running===1&&h.clockConflict===1,"window boundary and future result");
+ check(d.registered===2&&d.due===1&&d.scored===0&&d.coveragePct===0&&d.clockConflict===1,"timeframes independent; future registration excluded");
+ check([h,d].every(x=>x.registered===x.awaiting+x.running+x.due+x.scored+x.clockConflict),"registered counts reconcile");
+ check(summary([],now).every(x=>x.coveragePct===null&&x.scored===0),"empty sample has no coverage percentage");
+ check(summary(list,NaN)===null&&summary(list,0)===null,"invalid clock withheld");
+ check(JSON.stringify(list)===before,"input unchanged");
+}
+coverageChecks(trialCoverage,(ok,name)=>check(name,()=>assert.ok(ok)));
