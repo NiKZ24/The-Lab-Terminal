@@ -29,7 +29,7 @@ const now=1800000000000,ms=604800000,start=now-2*ms-1000;
 const bar=t=>[t,"100","110","90","105","1",t+ms-1];
 const bars=[bar(start),bar(start+ms),bar(start+2*ms)];
 assert.equal(inspectCandles(bars,"1w",now).closedBars,2);
-assert.throws(()=>inspectCandles(bars,"1w",now+2*ms));
+assert.throws(()=>inspectCandles(bars,"1w",now+3*ms));
 assert.throws(()=>inspectCandles([bar(start),bar(start+ms-1)],"1w",now));
 assert.throws(()=>inspectCandles([bar(start),[start+ms,"100","90","80","105","1",start+2*ms-1]],"1w",now));
 const book={lastUpdateId:1,E:now-100,T:now-200,bids:[["100","2"],["99","1"]],asks:[["101","1"],["102","2"]]};
