@@ -8,6 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { DataCtx } from "../../data/DataProvider";
 import WorkspaceGrid from "../WorkspaceGrid";
+import BuildStamp from "../../components/BuildStamp";
+import Landing from "../../pages/Landing";
 import { registerRealPanels } from "../panels";
 import { actions, terminal } from "../../store/terminal";
 
@@ -118,5 +120,9 @@ const deskHtml = dec(renderToStaticMarkup(React.createElement(DataCtx.Provider,{
 ok(deskHtml.includes("Decision workspace") && deskHtml.includes("Market scanner") && !deskHtml.includes("Unknown panel"),"Evidence Desk renders with no network or account");
 actions.openEvidenceDesk();
 ok(terminal.getState().workspaces.order.filter(x=>x==="evidence-desk").length===1,"Evidence Desk opens without duplication");
+const stampHtml = dec(renderToStaticMarkup(<BuildStamp info={{stage:"preview",branch:"v4-evidence-desk",sha:"a".repeat(40)}} />));
+ok(stampHtml.includes("preview · v4-evidence-desk · aaaaaaa"),"Build stamp renders explicit preview provenance");
+const landingHtml = dec(renderToStaticMarkup(<Landing />));
+ok(landingHtml.includes("V4.11") && landingHtml.includes("Manual AI review") && landingHtml.includes("commit unverified") && !landingHtml.includes("Live feeds online"),"Landing shows honest build and capabilities without live claims");
 console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

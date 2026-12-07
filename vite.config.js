@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import binanceHandler from "./api/binance.js";
+import { buildInfo } from "./src/build-info.js";
 
 // Match the production read-only relay in local dev. No order or account API.
 const publicRelay = () => ({name:"thelab-public-relay",configureServer(server){
@@ -14,6 +15,7 @@ const publicRelay = () => ({name:"thelab-public-relay",configureServer(server){
 
 export default defineConfig({
   plugins: [react(), publicRelay()],
+  define: { __THELAB_BUILD__: JSON.stringify(buildInfo(process.env)) },
   build: {
     rollupOptions: {
       output: {

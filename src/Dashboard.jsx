@@ -25,6 +25,7 @@ import { beep, uid } from "./lib/format";
 import { AlertsBody } from "./panels/alerts";
 import { WalletProfile } from "./panels/smartMoney";
 import { CSS } from "./styles";
+import BuildStamp from "./components/BuildStamp";
 
 const Admin = lazy(() => import("./pages/Admin"));
 
@@ -105,7 +106,8 @@ function DashboardInner() {
           <img src={logoImg} alt="" className="v3-logo" />
           <div className="v3-brand-tx">
             <div className="v3-name">THE LAB</div>
-            <div className="v3-sub">TERMINAL · V4</div>
+            <div className="v3-sub">TERMINAL · V4.11</div>
+            <BuildStamp />
           </div>
         </div>
 
@@ -116,7 +118,7 @@ function DashboardInner() {
         </button>
 
         <div className="v3-hdr-right">
-          <button className="ws-btn" onClick={actions.openEvidenceDesk} title="Open Binance research and portfolio workspace">Evidence Desk</button>
+          <button className="ws-btn lab-desk-entry" onClick={actions.openEvidenceDesk} aria-pressed={workspaces.active === "evidence-desk"} title="Open Binance research and portfolio workspace"> <Layers size={13} aria-hidden="true" /> Evidence Desk</button>
           <div className="hdr-sym" title="Focused symbol — set by any panel">
             <span className="hs-lab">SYM</span>
             <span className="hs-sym">{selSym}</span>

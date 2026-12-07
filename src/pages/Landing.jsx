@@ -3,6 +3,7 @@ import { ArrowRight, X } from "lucide-react";
 import FlaskWireframe from "./ParticleHero";
 import AuthCard from "./AuthCard";
 import logoImg from "../assets/logo.png";
+import BuildStamp from "../components/BuildStamp";
 
 const DISCORD_URL = "https://discord.gg/wqCbPrDQmD";
 
@@ -43,19 +44,19 @@ export default function Landing() {
         </div>
         <div className="ln-right">
           <a className="ln-icon" href={DISCORD_URL} target="_blank" rel="noreferrer" title="Join the Discord"><DiscordIcon size={17} /></a>
-          <span className="ln-link" style={{ cursor: "pointer" }} onClick={() => open("login")}>Log in</span>
+          <button type="button" className="ln-link" onClick={() => open("login")}>Log in</button>
           <button className="btn-enter2" style={{ padding: "9px 18px" }} onClick={() => open("signup")}>Register</button>
         </div>
       </nav>
 
       <div className="landing-hero">
-        <div className="hero-eyebrow">Market Intelligence · Invite Only</div>
+        <div className="hero-eyebrow">Evidence Desk · V4.11 · Invite Only</div>
         <h1 className="hero-title">THE&nbsp;LAB<br />TERMINAL</h1>
         <p className="hero-sub">
-          A precision monitoring terminal for crypto perps, spot &amp; macro — live whale positions,
-          funding &amp; open-interest screens, liquidation maps, news sentiment and custom alerts.
+          A personal crypto research workspace for market evidence, portfolio risk, forward testing and analyst review. No automatic trading or connected AI inference.
         </p>
-        <p className="hero-sub-strong">Pure situational awareness. No execution.</p>
+        <p className="hero-sub-strong">Read-only research. Verify before acting.</p>
+        <div className="lab-feature-strip" aria-label="Available research workflows"><span>Market &amp; depth</span><span>Portfolio &amp; journal</span><span>Forward testing</span><span>Manual AI review</span></div>
         <div className="hero-cta">
           <button className="btn-enter" onClick={() => open("login")}>Enter Terminal <ArrowRight size={14} /></button>
           <button className="btn-enter2" onClick={() => open("signup")}>Request Access</button>
@@ -64,14 +65,14 @@ export default function Landing() {
       </div>
 
       <div className="landing-foot">
-        <span><span className="ft-dot" />Live feeds online</span>
-        <span>Perps · Spot · On-Chain · Macro</span>
+        <BuildStamp />
+        <span>Feed health checked inside terminal</span>
         <span>Monitoring only</span>
       </div>
 
       {showAuth ? (
         <div className="auth-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setShowAuth(false); }}>
-          <button className="auth-close" onClick={() => setShowAuth(false)}><X size={15} /></button>
+          <button className="auth-close" aria-label="Close sign-in form" onClick={() => setShowAuth(false)}><X size={15} /></button>
           <AuthCard startMode={startMode} />
         </div>
       ) : null}

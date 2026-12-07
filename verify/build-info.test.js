@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import { buildInfo, buildLabel } from "../src/build-info.js";
+const sha = "ABCDEF0123456789ABCDEF0123456789ABCDEF01";
+const known = buildInfo({VERCEL_ENV:"preview",VERCEL_GIT_COMMIT_REF:"v4-evidence-desk",VERCEL_GIT_COMMIT_SHA:sha,SECRET:"do-not-expose"});
+assert.deepEqual(known,{stage:"preview",branch:"v4-evidence-desk",sha:sha.toLowerCase()});
+assert.equal(buildLabel(known),"preview · v4-evidence-desk · abcdef0");
+assert.deepEqual(buildInfo(),{stage:"unknown",branch:null,sha:null});
+assert.equal(buildLabel(buildInfo()),"Environment unverified · branch unverified · commit unverified");
+assert.deepEqual(buildInfo({VERCEL_ENV:"<script>",VERCEL_GIT_COMMIT_REF:"private-branch",VERCEL_GIT_COMMIT_SHA:"123"}),buildInfo());
+assert.equal(buildInfo({VERCEL_ENV:"production",VERCEL_GIT_COMMIT_REF:"main"}).branch,"main");
+assert.equal(buildInfo({VERCEL_GIT_COMMIT_SHA:sha+"\n"}).sha,null);
+assert.equal(buildInfo({VERCEL_GIT_COMMIT_SHA:123}).sha,null);
+console.log("Build metadata: 8 assertions passed");
