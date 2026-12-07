@@ -8,6 +8,7 @@ import { ResearchEvidence, DerivativesEvidence, SignalScreen } from "./Intellige
 import ForwardPanel from "./ForwardPanel.jsx";
 import PortfolioHistory from "./PortfolioHistory.jsx";
 import AnalystPanel from "./AnalystPanel.jsx";
+import DepthPanel from "./DepthPanel.jsx";
 import "./desk.css";
 const fmt=(v,d=2)=>v===null||v===undefined||!Number.isFinite(v)?"—":v.toLocaleString("en-US",{maximumFractionDigits:d});
 const usd=v=>v===null||v===undefined||!Number.isFinite(v)?"—":fmt(v)+" USDT";
@@ -98,7 +99,7 @@ function Desk({accountId,authorized}){
   {!rows.length?<State>{feed.loading?"Loading markets…":"No matching markets or feed unavailable."}</State>:<Table headers={["Symbol","Mark price","24h change","24h quote volume","Funding / interval","Mark status"]}>{rows.map(q=>{const fresh=isCurrent(q),tickerFresh=feedState==="fresh"&&ageStatus(q.tickerTime,now)==="fresh";return <tr key={q.symbol}><td><button className="ed-symbol" aria-pressed={symbol===q.symbol} onClick={()=>selectSymbol(q.symbol)}>{q.symbol}</button></td><td>{fresh?fmt(q.mark,8):"—"}</td><td className={tickerFresh?tone(q.change):""}>{tickerFresh?pct(q.change):"—"}</td><td>{tickerFresh?fmt(q.quoteVolume,0):"—"}</td><td className={fresh?tone(q.funding):""}>{fresh&&q.funding!==null?pct(q.funding*100):"—"}</td><td>{fresh?"CURRENT":feedState!=="fresh"?"FEED UNAVAILABLE":ageStatus(q.markTime,now).toUpperCase()}<small>{when(q.markTime)}</small></td></tr>})}</Table>}
   <p className="ed-note">Showing {rows.length} of {feed.rows.length} contracts (max 80 shown). Last funding rate is not annualized. Refresh every 45 seconds while this panel is open; rate-limit errors back off. No background service.</p></>}
   {tab==="signals"&&<SignalScreen quotes={feed.rows} feedState={feedState} selectSymbol={selectSymbol} onResearch={(s,i)=>{selectSymbol(s);setIntervalValue(i);setTab("research")}}/>}
-  {tab==="derivatives"&&<DerivativesEvidence symbol={symbol}/>}
+  {tab==="derivatives"&&<><DerivativesEvidence symbol={symbol}/><DepthPanel symbol={symbol}/></>}
   {tab==="portfolio"&&<><div className="ed-sectionhead"><div><h3>Portfolio & risk</h3><p>Manual account snapshot, not connected to Binance. Quantities are base-asset units, not margin or notional.</p></div></div><div className="ed-tools"><Field label="Account equity (USDT)" type="number" value={equity} onChange={setEquity}/><button onClick={()=>apply(()=>setEquitySnapshot(ledger,equity),"Equity snapshot updated")}>Save snapshot</button><small>As of {when(ledger.equityAt)} · {risk.equityStatus}</small></div>
   <div className="ed-metrics"><Metric label="Gross notional" value={usd(risk.partial?null:risk.gross)} detail={risk.partial?"Incomplete marks":null}/><Metric label="Net exposure" value={usd(risk.partial?null:risk.net)}/><Metric label="Unrealized P&L (excl. costs)" value={usd(risk.partial?null:risk.pnl)} cls={tone(risk.pnl)}/><Metric label="Gross / equity" value={risk.grossLeverage===null?"—":fmt(risk.grossLeverage)+"×"}/><Metric label="Mark-to-stop risk" value={risk.unknownStopRisk?"—":usd(risk.knownStopRisk)} detail={risk.unknownStopRisk+" unknown"}/><Metric label="Stop risk / equity" value={pct(risk.stopRiskPct)}/></div>
   {brief.issues.map(x=><State key={x} kind="ed-warning">{x}</State>)}
